@@ -1,117 +1,111 @@
 # ============================================================
 # agents/reader_agent.py
 #
-# Reader Agent — RAG (Retrieval Augmented Generation) node that:
-# 1. Ingests documents from PDF paths or URLs into FAISS
-# 2. Retrieves semantically relevant chunks for a query
-# 3. Uses Groq LLM to answer strictly from retrieved context
+# Reader Agent — RAG node backed by ChromaDB PersistentClient:
+# 1. Ingests PDFs (file path or uploaded bytes) and URLs
+# 2. Retrieves top-3 semantically relevant chunks from ChromaDB
+# 3. Truncates chunks to <= 400 chars for lean Groq synthesis
 # 4. Returns structured AgentResult to the orchestrator
-#
-# Design principles:
-# - Stateless: reads/writes LangGraph ResearchState only
-# - Persistent: FAISS index survives across sessions
-# - Grounded: LLM is explicitly instructed not to hallucinate
-# - Retries: exponential backoff on LLM synthesis calls
 # ============================================================
 
 import asyncio
+import logging
 import time
-from typing import Optional, Any
+from typing import Any, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from tenacity import (
+    before_sleep_log,
     retry,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type,
-    before_sleep_log,
 )
-import logging
 
-from config import settings
-from logger import get_logger, AgentCallLogger
-from tools.pdf_loader import PDFLoaderTool
-from tools.vector_store import VectorStore, SearchResponse as VectorSearchResponse
 from agents.search_agent import (
     AgentResult,
     AgentStatus,
     ResearchState,
     get_llm,
 )
+from config import settings
+from logger import AgentCallLogger, get_logger
+from tools.chroma_store import (
+    ChromaVectorStore,
+    SearchResponse as VectorSearchResponse,
+)
+from tools.pdf_loader import LoadResult, PDFLoaderTool
 
 logger = get_logger(__name__)
 
 
 class ReaderAgent:
-    """
-    RAG Agent: ingest documents → retrieve relevant chunks → synthesize answer.
+    """RAG Agent: ingest documents -> retrieve top-3 chunks -> synthesize answer."""
 
-    Two modes of operation:
-    1. INGEST mode:  Call ingest(sources) to load documents into FAISS
-    2. QUERY mode:   Call run(state) as a LangGraph node to answer questions
-
-    The vector store is shared and persistent — documents ingested in one
-    session are available in the next (loaded from disk automatically).
-
-    WHY RAG over pure LLM (interview answer):
-    "A plain LLM answers from training data which may be stale or wrong
-    for domain-specific content. RAG grounds the answer in the actual
-    document, making it verifiable and reducing hallucination. The
-    retrieved chunks also serve as evidence for the Critic Agent."
-    """
-
-    SYSTEM_PROMPT = """You are a precise document analyst. Your job is to answer questions using ONLY the provided document excerpts.
-
-Rules:
-- Answer ONLY from the provided context. Never use outside knowledge.
-- If the context does not contain enough information, say exactly: "The provided documents do not contain sufficient information to answer this question."
-- Cite sources inline as [Doc 1], [Doc 2], etc.
-- Be concise but complete. Aim for 150-250 words.
-- Do not speculate or infer beyond what is explicitly stated.
-- End with a "Referenced chunks:" section listing chunk IDs used."""
-
-    NO_DOCS_RESPONSE = (
-        "No documents have been ingested yet. "
-        "Please provide PDF paths or URLs to ingest first."
+    SYSTEM_PROMPT = (
+        "Answer ONLY from the provided document excerpts. Never use outside knowledge. "
+        "If excerpts lack the answer, state that clearly. Cite inline as [Doc 1], [Doc 2]. "
+        "Be concise (120-200 words) and end with 'Referenced chunks:'."
     )
 
-    def __init__(self, vector_store: Optional[VectorStore] = None):
-        """
-        Args:
-            vector_store: Optional shared VectorStore instance.
-                         If None, creates its own (loads from disk if exists).
-                         Pass a shared instance when using with orchestrator
-                         to avoid loading the embedding model twice.
-        """
-        self._loader = PDFLoaderTool()
-        self._store = vector_store or VectorStore()
-        self._llm = get_llm(temperature=0.0)   # Zero temp — max factual grounding
+    NO_DOCS_RESPONSE = (
+        "No documents are currently indexed in the local knowledge base."
+    )
 
+    def __init__(
+        self,
+        vector_store: Optional[ChromaVectorStore] = None,
+        llm: Optional[Any] = None,
+    ):
+        self._loader = PDFLoaderTool()
+        self._store = vector_store or ChromaVectorStore()
+        self._llm = llm or get_llm(temperature=0.0, max_tokens=1024)
+
+        stats = self._store.get_stats()
         logger.info(
             "reader_agent_initialized",
             provider=settings.default_llm_provider,
             model=settings.get_llm_model_name(),
-            index_chunks=self._store.get_stats()["total_chunks"],
+            chunk_count=stats["chunk_count"],
+            is_ephemeral=stats["is_ephemeral"],
         )
 
-    # ── Public: Ingest documents ───────────────────────────────────────────────
+    # ── Document Ingestion ─────────────────────────────────────────────────────
 
     async def ingest(self, sources: list[str]) -> dict:
-        """
-        Load documents from file paths or URLs into the FAISS index.
-        Can be called before or during a research session.
-
-        Args:
-            sources: List of PDF file paths or HTTP/HTTPS URLs
-
-        Returns:
-            Summary dict with per-source results and total chunks added
-        """
+        """Ingest local PDF paths or HTTP/HTTPS URLs into ChromaDB."""
         logger.info("reader_agent_ingesting", source_count=len(sources))
-
-        # Load all documents concurrently
         load_results = await self._loader.load_multiple(sources)
+        return await self._commit_load_results(load_results)
 
+    async def ingest_uploads_and_urls(
+        self,
+        files: list[tuple[str, bytes]],
+        urls: list[str],
+    ) -> dict:
+        """Ingest uploaded PDF byte payloads and/or URLs into ChromaDB."""
+        tasks = [
+            self._loader.load_pdf_bytes(pdf_bytes, filename)
+            for filename, pdf_bytes in files
+        ]
+        if urls:
+            tasks.extend(self._loader.load(u) for u in urls)
+
+        if not tasks:
+            stats = self._store.get_stats()
+            return {
+                "total_sources": 0,
+                "successful_sources": 0,
+                "total_chunks_added": 0,
+                "index_size": stats["chunk_count"],
+                "stats": stats,
+                "details": [],
+            }
+
+        load_results = await asyncio.gather(*tasks)
+        return await self._commit_load_results(load_results)
+
+    async def _commit_load_results(self, load_results: list[LoadResult]) -> dict:
         total_added = 0
         summary = []
 
@@ -136,37 +130,32 @@ Rules:
                 "source": result.source,
                 "success": True,
                 "chunks_loaded": result.chunk_count,
-                "chunks_added": added,  # May be less if duplicates skipped
+                "chunks_added": added,
             })
 
-        # Persist updated index to disk
         await self._store.save()
+        stats = self._store.get_stats()
 
         ingest_result = {
-            "total_sources": len(sources),
+            "total_sources": len(load_results),
             "successful_sources": sum(1 for s in summary if s["success"]),
             "total_chunks_added": total_added,
-            "index_size": self._store.get_stats()["total_chunks"],
+            "index_size": stats["chunk_count"],
+            "stats": stats,
             "details": summary,
         }
-
         logger.info(
             "ingest_complete",
             total_added=total_added,
-            index_size=ingest_result["index_size"],
+            chunk_count=stats["chunk_count"],
+            document_count=stats["document_count"],
         )
         return ingest_result
 
     # ── LangGraph Node Entry Point ─────────────────────────────────────────────
 
     async def run(self, state: ResearchState) -> ResearchState:
-        """
-        LangGraph node function.
-
-        Reads:  state["query"], state["sources"] (for context)
-        Writes: state["reader_result"], state["errors"]
-        """
-        query = state.get("query", "")
+        query = state.get("effective_query") or state.get("query", "")
         if not query:
             return {
                 **state,
@@ -179,7 +168,6 @@ Rules:
             }
 
         start = time.perf_counter()
-
         try:
             result = await asyncio.wait_for(
                 self._execute(query),
@@ -187,11 +175,7 @@ Rules:
             )
         except asyncio.TimeoutError:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
-            logger.error(
-                "reader_agent_timeout",
-                query=query,
-                timeout=settings.agent_timeout_seconds,
-            )
+            logger.error("reader_agent_timeout", query=query, latency_ms=latency_ms)
             result = AgentResult(
                 agent_name="ReaderAgent",
                 status=AgentStatus.TIMEOUT,
@@ -199,41 +183,56 @@ Rules:
                 error=f"Reader timed out after {settings.agent_timeout_seconds}s",
                 latency_ms=latency_ms,
             )
+        except Exception as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            logger.error("reader_agent_error", query=query, error=str(exc))
+            result = AgentResult(
+                agent_name="ReaderAgent",
+                status=AgentStatus.FAILED,
+                output="",
+                error=str(exc),
+                latency_ms=latency_ms,
+            )
 
-        current_errors = state.get("errors", [])
+        current_sources = list(state.get("sources", []))
+        current_errors = list(state.get("errors", []))
+
+        if result.status == AgentStatus.SUCCESS and result.raw_data:
+            for r in result.raw_data.results:
+                if r.source and r.source not in current_sources:
+                    current_sources.append(r.source)
+
         if result.error:
-            current_errors = current_errors + [f"ReaderAgent: {result.error}"]
+            current_errors.append(f"ReaderAgent: {result.error}")
 
         return {
             **state,
             "reader_result": result,
+            "sources": current_sources,
             "errors": current_errors,
         }
 
-    # ── Core Execution ─────────────────────────────────────────────────────────
-
     async def _execute(self, query: str) -> AgentResult:
-        """Retrieve relevant chunks → synthesize grounded answer."""
         start = time.perf_counter()
-
         with AgentCallLogger(logger, "ReaderAgent", query) as call_log:
-
-            # Check if index has any documents
             stats = self._store.get_stats()
-            if stats["total_chunks"] == 0:
+            if stats["chunk_count"] == 0:
+                latency_ms = round((time.perf_counter() - start) * 1000, 2)
+                call_log.set_output("0 chunks indexed")
                 return AgentResult(
                     agent_name="ReaderAgent",
-                    status=AgentStatus.FAILED,
+                    status=AgentStatus.SUCCESS,
                     output=self.NO_DOCS_RESPONSE,
-                    error="No documents ingested",
-                    latency_ms=round((time.perf_counter() - start) * 1000, 2),
+                    raw_data=VectorSearchResponse(query=query, results=[], success=True),
+                    latency_ms=latency_ms,
+                    metadata={"chunks_retrieved": 0, "index_empty": True},
                 )
 
-            # Step 1: Semantic retrieval from FAISS
+            # Top-k = 3 ChromaDB chunks for lean prompt budget
             retrieval: VectorSearchResponse = await self._store.search(
                 query=query,
-                k=5,
-                min_score=0.3,   # Filter out low-relevance chunks
+                k=3,
+                min_score=0.25,
             )
 
             if not retrieval.success:
@@ -250,17 +249,15 @@ Rules:
                     agent_name="ReaderAgent",
                     status=AgentStatus.SUCCESS,
                     output=(
-                        "No relevant content found in the ingested documents "
-                        f"for query: '{query}'. Try ingesting more relevant sources."
+                        "No relevant excerpts found in the indexed documents "
+                        f"for query: '{query}'."
                     ),
                     raw_data=retrieval,
                     latency_ms=round((time.perf_counter() - start) * 1000, 2),
-                    metadata={"chunks_retrieved": 0},
+                    metadata={"chunks_retrieved": 0, "index_empty": False},
                 )
 
-            # Step 2: LLM synthesis over retrieved chunks
             synthesized = await self._synthesize(query, retrieval)
-
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
             call_log.set_output(synthesized[:200])
 
@@ -274,17 +271,13 @@ Rules:
                     "chunks_retrieved": len(retrieval.results),
                     "top_score": retrieval.results[0].score if retrieval.results else 0,
                     "sources_used": list({r.source for r in retrieval.results}),
-                    "index_size": stats["total_chunks"],
+                    "chunk_count": stats["chunk_count"],
                 },
             )
 
     @retry(
         stop=stop_after_attempt(settings.max_retries),
-        wait=wait_exponential(
-            multiplier=settings.retry_base_delay,
-            min=1,
-            max=10,
-        ),
+        wait=wait_exponential(multiplier=settings.retry_base_delay, min=1, max=8),
         retry=retry_if_exception_type(Exception),
         before_sleep=before_sleep_log(logging.getLogger(__name__), logging.WARNING),
         reraise=True,
@@ -294,43 +287,32 @@ Rules:
         query: str,
         retrieval: VectorSearchResponse,
     ) -> str:
-        """
-        Synthesize a grounded answer from retrieved chunks.
-        Temperature=0 ensures maximum factual consistency.
-        """
-        # Build numbered context from retrieved chunks
+        # Lean prompt: max 3 chunks, each truncated to 400 chars
         context_parts = []
-        for i, result in enumerate(retrieval.results, 1):
+        for i, result in enumerate(retrieval.results[:3], 1):
+            chunk_text = result.text.strip()[:400]
             context_parts.append(
-                f"[Doc {i}] Source: {result.source}\n"
-                f"Chunk ID: {result.chunk_id} | Similarity: {result.score:.3f}\n"
-                f"{result.text.strip()}"
+                f"[Doc {i}] Source: {result.source} | ID: {result.chunk_id} | Sim: {result.score:.2f}\n"
+                f"{chunk_text}"
             )
-        context = "\n\n---\n\n".join(context_parts)
+        context = "\n\n".join(context_parts)
 
-        user_prompt = f"""Question: {query}
-
-Document Excerpts:
-{context}
-
-Answer the question using ONLY the above excerpts."""
-
+        user_prompt = (
+            f"Question: {query}\n\n"
+            f"Document Excerpts:\n{context}\n\n"
+            "Answer strictly using the excerpts above."
+        )
         messages = [
             SystemMessage(content=self.SYSTEM_PROMPT),
             HumanMessage(content=user_prompt),
         ]
-
         response = await self._llm.ainvoke(messages)
         return response.content.strip()
 
-    # ── Convenience methods for testing ───────────────────────────────────────
-
     async def ask(self, query: str) -> AgentResult:
-        """Direct query without LangGraph state. For testing."""
         state: ResearchState = {"query": query, "sources": [], "errors": []}
         new_state = await self.run(state)
         return new_state["reader_result"]
 
     def get_index_stats(self) -> dict:
-        """Returns current FAISS index statistics."""
         return self._store.get_stats()

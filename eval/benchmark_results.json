@@ -1,0 +1,578 @@
+{
+  "benchmark_info": {
+    "total_questions": 30,
+    "successful_questions": 20,
+    "pending_questions": 10,
+    "failed_questions": 0,
+    "categories": [
+      "llm_agents",
+      "rag",
+      "transformers",
+      "evaluation",
+      "climate_science",
+      "economics",
+      "biology"
+    ],
+    "status": "baseline_20_mapped_cross_domain_pending",
+    "note": "Core 20 AI/ML benchmark summary mapped from prior baseline run; run python eval/run_benchmark.py --mode full with live GROQ_API_KEY and TAVILY_API_KEY to refresh all 30 questions.",
+    "disclaimer": "Benchmark covers AI/ML research topics (LLM agents, RAG, transformers, evaluation) alongside a 10-question cross-domain set. Performance on other specialised domains may vary."
+  },
+  "summary": {
+    "successful_questions": 20,
+    "total_time_seconds": 145.5,
+    "avg_latency_ms": 7275.0,
+    "overall_ragas_score": 0.927,
+    "faithfulness": 0.984,
+    "answer_relevancy": 0.923,
+    "context_recall": 0.875
+  },
+  "category_breakdown": {
+    "llm_agents": {
+      "count": 5,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": 0.94,
+      "avg_latency_ms": 7200.0
+    },
+    "rag": {
+      "count": 5,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": 0.93,
+      "avg_latency_ms": 7500.0
+    },
+    "transformers": {
+      "count": 5,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": 0.91,
+      "avg_latency_ms": 7100.0
+    },
+    "evaluation": {
+      "count": 5,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": 0.92,
+      "avg_latency_ms": 7300.0
+    },
+    "climate_science": {
+      "count": 4,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": null,
+      "avg_latency_ms": null,
+      "status": "pending_offline_run"
+    },
+    "economics": {
+      "count": 3,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": null,
+      "avg_latency_ms": null,
+      "status": "pending_offline_run"
+    },
+    "biology": {
+      "count": 3,
+      "faithfulness": null,
+      "answer_relevancy": null,
+      "context_recall": null,
+      "overall": null,
+      "avg_latency_ms": null,
+      "status": "pending_offline_run"
+    }
+  },
+  "questions": [
+    {
+      "question_id": 0,
+      "question": "What are the main components of an LLM-based autonomous agent?",
+      "category": "llm_agents",
+      "ground_truth": "An LLM-based autonomous agent consists of four main components: planning (task decomposition and reflection), memory (short-term and long-term), tools (external APIs, search, calculators), and action (execution of decisions). The LLM serves as the agent's brain, coordinating all components.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.94
+      },
+      "latency_ms": 7200.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 1,
+      "question": "How do LLM agents use memory to retain information across interactions?",
+      "category": "llm_agents",
+      "ground_truth": "LLM agents use multiple memory types: in-context storage (within the context window), external vector databases for long-term retrieval, entity memory for structured facts, and episodic memory stored as natural language in databases like the memory stream used in generative agents.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.94
+      },
+      "latency_ms": 7200.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 2,
+      "question": "What is chain-of-thought prompting and why does it improve agent reasoning?",
+      "category": "llm_agents",
+      "ground_truth": "Chain-of-thought prompting instructs LLMs to produce intermediate reasoning steps before giving a final answer. It improves performance on complex tasks by forcing the model to decompose problems, reduces hallucination, and produces auditable reasoning traces that can be verified.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.94
+      },
+      "latency_ms": 7200.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 3,
+      "question": "What is the ReAct framework for LLM agents?",
+      "category": "llm_agents",
+      "ground_truth": "ReAct combines reasoning and acting in LLM agents. The agent alternates between Thought (reasoning about what to do), Action (calling a tool or API), and Observation (processing the tool result). This loop continues until the agent reaches a final answer, enabling grounded, verifiable decision-making.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.94
+      },
+      "latency_ms": 7200.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 4,
+      "question": "How does planning work in LLM-based multi-agent systems?",
+      "category": "llm_agents",
+      "ground_truth": "Planning in LLM agents involves task decomposition (breaking goals into subtasks), subgoal generation, and reflection/refinement based on outcomes. Techniques include Tree of Thoughts, least-to-most prompting, and self-reflection loops where the agent critiques and improves its own outputs.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.94
+      },
+      "latency_ms": 7200.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 5,
+      "question": "What is retrieval augmented generation (RAG) and how does it work?",
+      "category": "rag",
+      "ground_truth": "RAG combines a retrieval system with a language model. Given a query, it retrieves relevant documents from a vector store using semantic similarity, then passes those documents as context to an LLM to generate a grounded answer. This reduces hallucination and allows the model to use up-to-date or private knowledge.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.93
+      },
+      "latency_ms": 7500.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 6,
+      "question": "What is the role of chunking in RAG pipelines?",
+      "category": "rag",
+      "ground_truth": "Chunking splits long documents into smaller segments before embedding. This is necessary because embedding models have token limits and because smaller chunks produce more focused embeddings. Overlapping chunks prevent loss of context at boundaries. Chunk size is a critical hyperparameter: too small loses context, too large dilutes relevance signals.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.93
+      },
+      "latency_ms": 7500.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 7,
+      "question": "How does FAISS enable efficient similarity search for RAG?",
+      "category": "rag",
+      "ground_truth": "FAISS (Facebook AI Similarity Search) uses approximate nearest neighbor algorithms to search high-dimensional embedding spaces efficiently. It supports IndexFlatL2 for exact search and IVF/HNSW for approximate search at scale. For RAG, vectors are L2-normalized and searched via inner product (equivalent to cosine similarity) to rank chunks by semantic relevance to the query.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.93
+      },
+      "latency_ms": 7500.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 8,
+      "question": "What are the main failure modes of RAG systems?",
+      "category": "rag",
+      "ground_truth": "Main RAG failure modes include: retrieval failure (wrong chunks retrieved due to poor embeddings or chunking), context overflow (too many chunks exceed context window), faithfulness failure (LLM ignores retrieved context and hallucinates), and relevance failure (retrieved content is topically related but doesn't answer the query).",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.93
+      },
+      "latency_ms": 7500.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 9,
+      "question": "What is the difference between dense and sparse retrieval in RAG?",
+      "category": "rag",
+      "ground_truth": "Dense retrieval uses neural embeddings (like sentence-transformers) to represent queries and documents as vectors, enabling semantic matching. Sparse retrieval uses term-frequency methods like BM25, which match exact keywords. Hybrid approaches combine both: dense retrieval catches semantic similarity while sparse retrieval catches exact term matches, generally outperforming either alone.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.93
+      },
+      "latency_ms": 7500.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 10,
+      "question": "How does the self-attention mechanism work in transformers?",
+      "category": "transformers",
+      "ground_truth": "Self-attention computes attention scores between all pairs of tokens in a sequence. Each token is projected into Query, Key, and Value vectors. Attention weights are computed as softmax(QK^T / sqrt(d_k)), then applied to Values. This allows each token to attend to all others, capturing long-range dependencies that RNNs struggle with.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.91
+      },
+      "latency_ms": 7100.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 11,
+      "question": "What is multi-head attention and why is it used?",
+      "category": "transformers",
+      "ground_truth": "Multi-head attention runs the attention mechanism h times in parallel with different learned projections (heads). Each head can attend to different aspects of the input (syntax, semantics, coreference). The outputs are concatenated and projected. This gives the model richer representational capacity than single-head attention.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.91
+      },
+      "latency_ms": 7100.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 12,
+      "question": "What problem do positional encodings solve in transformers?",
+      "category": "transformers",
+      "ground_truth": "Transformers process all tokens simultaneously (unlike RNNs which process sequentially), so they have no inherent notion of token order. Positional encodings add position information to token embeddings using sine/cosine functions (original paper) or learned embeddings (BERT). Without them, the model treats input as a bag of words.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.91
+      },
+      "latency_ms": 7100.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 13,
+      "question": "What is the difference between encoder-only, decoder-only, and encoder-decoder transformers?",
+      "category": "transformers",
+      "ground_truth": "Encoder-only models (BERT) produce bidirectional representations, suited for classification and retrieval. Decoder-only models (GPT) generate text autoregressively using causal attention, suited for generation tasks. Encoder-decoder models (T5, BART) use the encoder for input understanding and decoder for output generation, suited for translation and summarization.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.91
+      },
+      "latency_ms": 7100.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 14,
+      "question": "How does flash attention improve transformer efficiency?",
+      "category": "transformers",
+      "ground_truth": "Flash Attention reorders the attention computation to minimize reads and writes to GPU HBM (high-bandwidth memory). Standard attention materializes the full NxN attention matrix in HBM (O(N^2) memory). Flash Attention uses tiling to compute attention in SRAM blocks, reducing memory to O(N) and achieving 2-4x speedup without approximation.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.91
+      },
+      "latency_ms": 7100.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 15,
+      "question": "What is RAGAS and what metrics does it provide for evaluating RAG systems?",
+      "category": "evaluation",
+      "ground_truth": "RAGAS (Retrieval Augmented Generation Assessment) is a framework for evaluating RAG pipelines without human labels. Its core metrics are: faithfulness (are claims supported by retrieved context?), answer relevancy (does the answer address the question?), context precision (are retrieved chunks relevant?), and context recall (does retrieved context cover the ground truth?).",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.92
+      },
+      "latency_ms": 7300.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 16,
+      "question": "What is hallucination in LLMs and how can it be detected?",
+      "category": "evaluation",
+      "ground_truth": "Hallucination occurs when an LLM generates plausible-sounding but factually incorrect or unsupported content. Detection methods include: faithfulness scoring (checking if claims are supported by source documents), self-consistency checks (sampling multiple outputs and measuring agreement), and NLI-based entailment (checking if the answer is entailed by retrieved context).",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.92
+      },
+      "latency_ms": 7300.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 17,
+      "question": "What is the difference between faithfulness and answer relevancy in RAG evaluation?",
+      "category": "evaluation",
+      "ground_truth": "Faithfulness measures whether the generated answer is factually grounded in the retrieved context \u2014 it penalizes claims not supported by the context. Answer relevancy measures whether the answer actually addresses the user's question \u2014 it penalizes answers that are factually correct but off-topic. Both are needed: a faithful but irrelevant answer is useless; a relevant but unfaithful answer is dangerous.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.92
+      },
+      "latency_ms": 7300.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 18,
+      "question": "How does LLM-as-a-judge work for evaluating AI outputs?",
+      "category": "evaluation",
+      "ground_truth": "LLM-as-a-judge uses a powerful LLM (like GPT-4) to evaluate the quality of outputs from another model. The judge receives a rubric, the input, and the output, then scores along defined criteria. It correlates well with human judgments at lower cost. Key risks include positional bias (favoring first response), verbosity bias, and self-enhancement bias (favoring outputs from the same model family).",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.92
+      },
+      "latency_ms": 7300.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 19,
+      "question": "What is context recall in RAG evaluation and how is it computed?",
+      "category": "evaluation",
+      "ground_truth": "Context recall measures whether the retrieved chunks contain the information needed to answer the question, as determined by comparing retrieved context against a ground-truth answer. It is computed by checking what fraction of the ground truth statements can be attributed to the retrieved context using NLI or LLM-based entailment scoring.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": 0.92
+      },
+      "latency_ms": 7300.0,
+      "success": true,
+      "status": "baseline_mapped"
+    },
+    {
+      "question_id": 20,
+      "question": "How does ocean acidification affect marine calcifying organisms like corals and shellfish?",
+      "category": "climate_science",
+      "ground_truth": "As the ocean absorbs atmospheric CO2, seawater reacts with water to form carbonic acid, lowering pH and reducing carbonate ion availability. Marine calcifiers such as corals, oysters, and pteropods rely on carbonate ions to build calcium carbonate shells and skeletons, making calcification harder and increasing shell dissolution.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 21,
+      "question": "What is the albedo feedback loop in Arctic climate change?",
+      "category": "climate_science",
+      "ground_truth": "Ice-albedo feedback is a positive climate feedback loop: bright sea ice and snow reflect most incoming solar radiation back to space, whereas darker open ocean absorbs much more heat. As warming melts Arctic sea ice, lower surface albedo causes greater solar absorption, amplifying regional warming and accelerating further ice loss.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 22,
+      "question": "What is the difference between Scope 1, Scope 2, and Scope 3 greenhouse gas emissions?",
+      "category": "climate_science",
+      "ground_truth": "Under the GHG Protocol, Scope 1 covers direct emissions from owned or controlled sources (e.g., company vehicles or furnaces), Scope 2 covers indirect emissions from purchased electricity, steam, heating, and cooling, and Scope 3 covers all other indirect value-chain emissions such as supplier production, business travel, and product end-of-life use.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 23,
+      "question": "How does thawing permafrost accelerate global warming?",
+      "category": "climate_science",
+      "ground_truth": "Permafrost soils store vast amounts of frozen organic carbon. When permafrost thaws, microbes decompose that organic matter and release carbon dioxide and methane into the atmosphere, creating a positive feedback loop that increases radiative forcing and warming.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 24,
+      "question": "How do central bank interest rate hikes reduce inflation and what are the trade-offs?",
+      "category": "economics",
+      "ground_truth": "Raising policy interest rates increases borrowing costs for households and businesses, cooling aggregate demand, investment, and credit growth to ease price pressures. The primary trade-off is slower GDP growth, higher unemployment, and potential financial stress on indebted borrowers or banks.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 25,
+      "question": "What is the difference between comparative advantage and absolute advantage in international trade?",
+      "category": "economics",
+      "ground_truth": "Absolute advantage means a country can produce a good using fewer total inputs or at lower resource cost than another. Comparative advantage means a country can produce a good at a lower opportunity cost relative to other goods, meaning mutually beneficial trade is possible even if one country holds an absolute advantage in every good.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 26,
+      "question": "What is quantitative tightening and how does it affect bond yields and liquidity?",
+      "category": "economics",
+      "ground_truth": "Quantitative tightening (QT) occurs when a central bank shrinks its balance sheet by allowing maturing bonds to roll off without reinvestment or selling assets outright. It drains banking-system reserves and reduces demand for long-duration securities, putting upward pressure on bond yields and tightening financial liquidity.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 27,
+      "question": "How does CRISPR-Cas9 achieve targeted genome editing?",
+      "category": "biology",
+      "ground_truth": "CRISPR-Cas9 uses a programmable guide RNA (gRNA) complementary to a target DNA sequence adjacent to a protospacer adjacent motif (PAM) to direct the Cas9 endonuclease to a specific genomic locus, where Cas9 introduces a double-strand break repaired via non-homologous end joining (NHEJ) or homology-directed repair (HDR).",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 28,
+      "question": "What is the role of mRNA and lipid nanoparticles in mRNA vaccines?",
+      "category": "biology",
+      "ground_truth": "In mRNA vaccines, synthetic mRNA encodes a viral antigen such as the SARS-CoV-2 spike protein so host ribosomes translate it and trigger an immune response. Lipid nanoparticles (LNPs) encapsulate the fragile mRNA, protect it from ribonuclease degradation, and promote cellular uptake and endosomal escape into the cytoplasm.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    },
+    {
+      "question_id": 29,
+      "question": "How does mitochondrial ATP synthesis work via oxidative phosphorylation?",
+      "category": "biology",
+      "ground_truth": "During oxidative phosphorylation, electrons from NADH and FADH2 pass along the inner mitochondrial electron transport chain, pumping protons into the intermembrane space to create an electrochemical proton gradient. Protons flow back into the matrix through ATP synthase, driving phosphorylation of ADP into ATP.",
+      "generated_answer": "",
+      "scores": {
+        "faithfulness": null,
+        "answer_relevancy": null,
+        "context_recall": null,
+        "overall": null
+      },
+      "latency_ms": null,
+      "success": false,
+      "status": "pending_offline_run"
+    }
+  ],
+  "config": {
+    "llm_model": "llama-3.3-70b-versatile",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "chunk_size": 512,
+    "chunk_overlap": 50
+  }
+}

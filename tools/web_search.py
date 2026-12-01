@@ -4,15 +4,16 @@
 # Tavily-backed web search tool with:
 # - Async execution (non-blocking for FastAPI)
 # - Exponential backoff retry (max 3 attempts)
-# - Typed result schema (SearchResult, SearchResponse)
-# - Full structured logging with latency
-# - Clean separation from agent layer
+# - Lazy API key validation (never crashes startup if key missing)
+# - Lean snippet formatting (<= 300 chars per result for Groq free tier)
 # ============================================================
 
 import asyncio
-from typing import Optional
+import logging
 from dataclasses import dataclass, field
+from typing import Optional
 
+from tavily import TavilyClient, MissingAPIKeyError
 from tenacity import (
     retry,
     stop_after_attempt,
@@ -20,8 +21,6 @@ from tenacity import (
     retry_if_exception_type,
     before_sleep_log,
 )
-from tavily import TavilyClient, MissingAPIKeyError
-import logging
 
 from config import settings
 from logger import get_logger, AgentCallLogger
@@ -36,9 +35,9 @@ class SearchResult:
     """A single search result from Tavily."""
     title: str
     url: str
-    content: str                        # Snippet / summary of the page
-    score: float = 0.0                  # Tavily relevance score (0–1)
-    raw_content: Optional[str] = None   # Full page content if requested
+    content: str
+    score: float = 0.0
+    raw_content: Optional[str] = None
 
 
 @dataclass
@@ -46,27 +45,28 @@ class SearchResponse:
     """Normalized response returned to the agent layer."""
     query: str
     results: list[SearchResult] = field(default_factory=list)
-    answer: Optional[str] = None        # Tavily's synthesized answer (if available)
+    answer: Optional[str] = None
     success: bool = True
     error: Optional[str] = None
 
-    def to_context_string(self) -> str:
+    def to_context_string(self, max_snippet_chars: int = 300) -> str:
         """
-        Formats results into a single string for LLM context injection.
-        Each result is numbered with title, URL, and content snippet.
+        Formats search results into a lean LLM-ready context string.
+        Each snippet is truncated to max_snippet_chars (default 300).
         """
         if not self.success:
             return f"Search failed: {self.error}"
 
         parts = []
         if self.answer:
-            parts.append(f"Quick Answer: {self.answer}\n")
+            parts.append(f"Quick Answer: {self.answer.strip()[:max_snippet_chars]}\n")
 
         for i, r in enumerate(self.results, 1):
+            snippet = r.content.strip()[:max_snippet_chars]
             parts.append(
                 f"[{i}] {r.title}\n"
                 f"    URL: {r.url}\n"
-                f"    {r.content}\n"
+                f"    {snippet}\n"
             )
 
         return "\n".join(parts) if parts else "No results found."
@@ -75,24 +75,28 @@ class SearchResponse:
 # ── Core Search Tool ───────────────────────────────────────────────────────────
 
 class WebSearchTool:
-    """
-    Async wrapper around the Tavily search API.
+    """Async wrapper around the Tavily search API."""
 
-    Usage:
-        tool = WebSearchTool()
-        response = await tool.search("latest LLM benchmarks 2025")
-        context = response.to_context_string()
-    """
+    def __init__(self, api_key: Optional[str] = None):
+        self._api_key = api_key if api_key is not None else settings.tavily_api_key
+        self._client: Optional[TavilyClient] = (
+            TavilyClient(api_key=self._api_key) if self._api_key else None
+        )
+        logger.info(
+            "web_search_tool_initialized",
+            model="tavily",
+            configured=self._client is not None,
+        )
 
-    def __init__(self):
-        if not settings.tavily_api_key:
-            raise MissingAPIKeyError(
-                "TAVILY_API_KEY is not set in your .env file. "
-                "Get a free key at https://app.tavily.com"
-            )
-        # TavilyClient is synchronous — we'll run it in a thread pool
-        self._client = TavilyClient(api_key=settings.tavily_api_key)
-        logger.info("web_search_tool_initialized", model="tavily")
+    def _get_client(self) -> TavilyClient:
+        if self._client is None:
+            key = self._api_key or settings.tavily_api_key
+            if not key:
+                raise MissingAPIKeyError(
+                    "TAVILY_API_KEY is not set. Configure it in .env or Space Secrets."
+                )
+            self._client = TavilyClient(api_key=key)
+        return self._client
 
     @retry(
         stop=stop_after_attempt(settings.max_retries),
@@ -112,45 +116,32 @@ class WebSearchTool:
         search_depth: str,
         include_answer: bool,
     ) -> dict:
-        """
-        Synchronous Tavily call — wrapped by tenacity for retry logic.
-        Runs inside asyncio.to_thread() to avoid blocking the event loop.
-
-        WHY SYNC HERE:
-        Tavily's Python SDK is synchronous. Rather than fighting it,
-        we offload it to a thread pool via asyncio.to_thread(). This is
-        the correct pattern for blocking I/O in async applications.
-        """
-        return self._client.search(
+        client = self._get_client()
+        return client.search(
             query=query,
             max_results=max_results,
-            search_depth=search_depth,      # "basic" (fast) or "advanced" (thorough)
-            include_answer=include_answer,  # Tavily's AI-synthesized answer
-            include_raw_content=False,      # Raw HTML — skip for speed
+            search_depth=search_depth,
+            include_answer=include_answer,
+            include_raw_content=False,
         )
 
     async def search(
         self,
         query: str,
-        max_results: int = 5,
+        max_results: int = 3,
         search_depth: str = "basic",
         include_answer: bool = True,
     ) -> SearchResponse:
-        """
-        Async search — safe to call from FastAPI endpoints and LangGraph nodes.
-
-        Args:
-            query:          The search query string
-            max_results:    Number of results to return (1–10)
-            search_depth:   "basic" for speed, "advanced" for thoroughness
-            include_answer: Whether to include Tavily's synthesized answer
-
-        Returns:
-            SearchResponse with typed results and context-ready string method
-        """
+        """Async search limited by default to max 3 Tavily results."""
         with AgentCallLogger(logger, "WebSearchTool", query):
             try:
-                # Run blocking SDK call in thread pool — non-blocking for event loop
+                if not (self._api_key or settings.tavily_api_key):
+                    return SearchResponse(
+                        query=query,
+                        success=False,
+                        error="TAVILY_API_KEY is not configured.",
+                    )
+
                 raw = await asyncio.to_thread(
                     self._search_sync,
                     query,
@@ -181,27 +172,22 @@ class WebSearchTool:
                 )
 
     def _parse_response(self, query: str, raw: dict) -> SearchResponse:
-        """
-        Normalizes raw Tavily API response into our typed SearchResponse.
-        Defensive: handles missing fields gracefully instead of crashing.
-        """
         results = []
         for item in raw.get("results", []):
-            results.append(SearchResult(
-                title=item.get("title", "No title"),
-                url=item.get("url", ""),
-                content=item.get("content", ""),
-                score=float(item.get("score", 0.0)),
-                raw_content=item.get("raw_content"),
-            ))
-
-        # Sort by Tavily relevance score descending
+            results.append(
+                SearchResult(
+                    title=item.get("title", "No title"),
+                    url=item.get("url", ""),
+                    content=item.get("content", ""),
+                    score=float(item.get("score", 0.0)),
+                    raw_content=item.get("raw_content"),
+                )
+            )
         results.sort(key=lambda r: r.score, reverse=True)
-
         return SearchResponse(
             query=query,
             results=results,
-            answer=raw.get("answer"),       # None if include_answer=False
+            answer=raw.get("answer"),
             success=True,
             error=None,
         )
@@ -211,29 +197,9 @@ class WebSearchTool:
         queries: list[str],
         max_results: int = 3,
     ) -> list[SearchResponse]:
-        """
-        Run multiple searches concurrently using asyncio.gather().
-        Used by the orchestrator when it needs to fan out searches.
-
-        WHY THIS MATTERS:
-        Sequential searches for 3 queries = 3x latency.
-        Concurrent searches = ~1x latency. This is a real performance win
-        that interviewers notice when you mention it.
-        """
-        tasks = [
-            self.search(query, max_results=max_results)
-            for query in queries
-        ]
+        tasks = [self.search(query, max_results=max_results) for query in queries]
         return await asyncio.gather(*tasks)
 
 
-# ── Module-level singleton ─────────────────────────────────────────────────────
-# Instantiated once and reused — avoids re-reading API key on every call.
-# Import with: from tools.web_search import web_search_tool
-
 def get_web_search_tool() -> WebSearchTool:
-    """
-    Factory function for WebSearchTool.
-    Use this in FastAPI dependency injection.
-    """
     return WebSearchTool()
