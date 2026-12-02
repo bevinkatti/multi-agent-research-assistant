@@ -1,0 +1,37 @@
+# Secrets
+.env
+.env.local
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+
+# Frontend build / deps
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Data (large files, regenerated at runtime)
+data/
+evaluation/results/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# Logs
+*.log
+
+# Allow demos folder
+!Demos/
+!Demos/*Demos/

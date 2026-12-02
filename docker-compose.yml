@@ -1,0 +1,27 @@
+# ============================================================
+# docker-compose.yml
+# Single-container FastAPI + Next.js static export on port 7860
+# Usage: docker compose up --build
+# ============================================================
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: multi-agent-research-assistant
+    ports:
+      - "7860:7860"
+    env_file:
+      - .env
+    volumes:
+      # Mount /data for persistent ChromaDB storage across container restarts
+      - ./data:/data
+      - ./eval:/app/eval
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7860/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
