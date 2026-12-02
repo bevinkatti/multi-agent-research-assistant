@@ -252,6 +252,38 @@ class PDFLoaderTool:
                 logger.error("pdf_load_failed", source=source, error=error)
                 return LoadResult(source=source, success=False, error=error)
 
+    async def load_pdf_bytes(self, pdf_bytes: bytes, source_name: str) -> LoadResult:
+        """
+        Load and chunk a PDF from raw bytes (e.g., multipart file upload).
+        Preserves the original filename as the chunk source.
+        """
+        with AgentCallLogger(logger, "PDFLoaderTool.bytes", source_name) as call_log:
+            try:
+                doc = await asyncio.to_thread(
+                    self._parse_pdf_bytes, pdf_bytes, source_name
+                )
+                chunks = self.chunker.split(doc.content, doc.source, doc.doc_id)
+                result = LoadResult(
+                    source=source_name,
+                    chunks=chunks,
+                    total_chars=len(doc.content),
+                    success=True,
+                )
+                call_log.set_output(
+                    f"Loaded {result.chunk_count} chunks from {result.total_chars} chars"
+                )
+                logger.info(
+                    "document_bytes_loaded",
+                    source=source_name,
+                    chunks=result.chunk_count,
+                    total_chars=result.total_chars,
+                )
+                return result
+            except Exception as e:
+                error = f"{type(e).__name__}: {str(e)}"
+                logger.error("pdf_bytes_load_failed", source=source_name, error=error)
+                return LoadResult(source=source_name, success=False, error=error)
+
     async def load_multiple(self, sources: list[str]) -> list[LoadResult]:
         """Load multiple documents concurrently."""
         tasks = [self.load(source) for source in sources]

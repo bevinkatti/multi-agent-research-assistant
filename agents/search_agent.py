@@ -3,63 +3,53 @@
 #
 # Search Agent — LangGraph node that:
 # 1. Accepts a research query from graph state
-# 2. Calls WebSearchTool (Tavily) for real-time results
-# 3. Uses LLM (Groq/Anthropic/Google) to synthesize results into a cited answer
+# 2. Calls WebSearchTool (Tavily, max 3 results)
+# 3. Truncates snippets to <= 300 chars and synthesizes via Groq
 # 4. Returns structured AgentResult back to the orchestrator
-#
-# Design principles:
-# - Stateless: reads from and writes to LangGraph state only
-# - Multi-provider with fallback: Groq → Gemini
-# - Retries: tenacity exponential backoff on LLM calls
-# - Timeout-aware: respects AGENT_TIMEOUT_SECONDS from config
-# - Fully logged: every call tracked with latency
 # ============================================================
 
 import asyncio
+import logging
 import time
 from dataclasses import dataclass, field
-from typing import Optional, Any
 from enum import Enum
+from typing import Any, AsyncIterator, Optional, TypedDict
 
-from langchain_groq import ChatGroq
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 from tenacity import (
+    before_sleep_log,
     retry,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type,
-    before_sleep_log,
 )
-import logging
 
 from config import settings
-from logger import get_logger, AgentCallLogger
-from tools.web_search import WebSearchTool, SearchResponse
+from logger import AgentCallLogger, get_logger
+from tools.web_search import SearchResponse, WebSearchTool
 
 logger = get_logger(__name__)
 
 
-# ── Shared State Schema (used by all agents + orchestrator) ───────────────────
+# ── Shared State Schema ────────────────────────────────────────────────────────
 
 class AgentStatus(str, Enum):
-    PENDING   = "pending"
-    RUNNING   = "running"
-    SUCCESS   = "success"
-    FAILED    = "failed"
-    TIMEOUT   = "timeout"
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCESS = "success"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
 
 
 @dataclass
 class AgentResult:
-    """
-    Standardized result returned by every agent.
-    The orchestrator reads this to decide next steps.
-    """
+    """Standardized result returned by every agent."""
     agent_name: str
     status: AgentStatus
-    output: str                             # Main text output for LLM context
-    raw_data: Any = None                    # Original typed response (SearchResponse etc.)
+    output: str
+    raw_data: Any = None
     error: Optional[str] = None
     latency_ms: float = 0.0
     metadata: dict = field(default_factory=dict)
@@ -75,147 +65,164 @@ class AgentResult:
         }
 
 
-# ── LangGraph State Schema ─────────────────────────────────────────────────────
-# This TypedDict defines the shared state that flows through the graph.
-# Every node reads from it and writes back to it.
-
-from typing import TypedDict
-
 class ResearchState(TypedDict, total=False):
-    """
-    Shared state for the multi-agent research graph.
-    total=False means all keys are optional (agents add their own keys).
-    """
-    query: str                              # Original user query
-    search_result: Optional[AgentResult]   # Output from SearchAgent
-    reader_result: Optional[AgentResult]   # Output from ReaderAgent
-    critic_result: Optional[AgentResult]   # Output from CriticAgent
-    final_answer: Optional[str]            # Synthesized final response
-    sources: list[str]                     # All URLs/files used
-    errors: list[str]                      # Accumulated error messages
-    metadata: dict                         # Timestamps, latencies, etc.
+    """Shared LangGraph state flowing through the 4-agent pipeline."""
+    query: str
+    effective_query: Optional[str]
+    retry_count: int
+    retry_reason: Optional[str]
+    search_result: Optional[AgentResult]
+    reader_result: Optional[AgentResult]
+    critic_result: Optional[AgentResult]
+    final_answer: Optional[str]
+    sources: list[str]
+    errors: list[str]
+    metadata: dict
 
 
-# ── LLM Factory ───────────────────────────────────────────────────────────────
+# ── LLM Factory with Invoke + Stream Support ───────────────────────────────────
+
+_GROQ_FALLBACK_MODELS = (
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+)
+_UNAVAILABLE_GROQ_MODELS: set[str] = set()
+
 
 class _LLMFallback:
-    """Wrapper that tries multiple LLM providers sequentially on every ainvoke call."""
-
-    def __init__(self, provider_factories: list[tuple[str, Any]]):
-        self._provider_factories = provider_factories
-        self._instances: list[Optional[Any]] = [None] * len(provider_factories)
-
-    async def ainvoke(self, messages: list[Any]) -> Any:
-        last_error: Optional[Exception] = None
-        for idx, (name, factory) in enumerate(self._provider_factories):
-            try:
-                if self._instances[idx] is None:
-                    self._instances[idx] = factory()
-                return await self._instances[idx].ainvoke(messages)
-            except Exception as e:
-                logger.warning(
-                    "%s provider failed during ainvoke: %s. Falling back to next provider.",
-                    name,
-                    str(e),
-                )
-                last_error = e
-        if last_error is None:
-            raise ValueError("No LLM providers were configured.")
-        raise last_error
-
-
-def get_llm(temperature: float = 0.1) -> Any:
     """
-    Returns an LLM instance with multi-provider fallback support.
-    Tries providers in this order: Groq → Gemini.
-
-    The wrapper catches runtime errors during `ainvoke` and retries the next
-    available provider, which handles token limit or availability failures.
-
-    WHY temperature=0.1:
-    Research synthesis needs factual consistency, not creativity.
-    Low temperature = deterministic, grounded responses.
+    Lazy multi-provider LLM wrapper supporting both ainvoke() and astream().
+    Tries configured Groq model first, automatically falls back across active
+    Groq models if a model ID returns 404/model_not_found, then optional Gemini.
+    Never crashes app startup when keys are unset; validates keys at call time.
     """
-    provider_factories: list[tuple[str, Any]] = []
 
-    if settings.groq_api_key:
-        provider_factories.append(
-            (
-                "Groq",
-                lambda: ChatGroq(
-                    api_key=settings.groq_api_key,
-                    model=settings.groq_model_name,
-                    temperature=temperature,
-                    max_tokens=1024,
-                ),
-            )
-        )
+    def __init__(self, temperature: float = 0.1, max_tokens: int = 1024):
+        self._temperature = temperature
+        self._max_tokens = max_tokens
+        self._instances: dict[str, Any] = {}
 
-    if settings.google_api_key:
-        provider_factories.append(
-            (
-                "Gemini",
-                lambda: ChatGoogleGenerativeAI(
+    def _get_providers(self) -> list[tuple[str, Any]]:
+        providers: list[tuple[str, Any]] = []
+
+        if settings.groq_api_key:
+            candidate_models = [settings.groq_model_name, *_GROQ_FALLBACK_MODELS]
+            seen: set[str] = set()
+            for model_id in candidate_models:
+                if not model_id or model_id in seen or model_id in _UNAVAILABLE_GROQ_MODELS:
+                    continue
+                seen.add(model_id)
+                key = f"Groq:{model_id}"
+                if key not in self._instances:
+                    self._instances[key] = ChatGroq(
+                        api_key=settings.groq_api_key,
+                        model=model_id,
+                        temperature=self._temperature,
+                        max_tokens=self._max_tokens,
+                    )
+                providers.append((key, self._instances[key]))
+
+        if settings.google_api_key:
+            if "Gemini" not in self._instances:
+                self._instances["Gemini"] = ChatGoogleGenerativeAI(
                     api_key=settings.google_api_key,
                     model=settings.google_model_name,
-                    temperature=temperature,
-                    max_tokens=1024,
-                ),
+                    temperature=self._temperature,
+                    max_tokens=self._max_tokens,
+                )
+            providers.append(("Gemini", self._instances["Gemini"]))
+
+        if not providers:
+            raise ValueError(
+                "No LLM provider configured. Set GROQ_API_KEY (or GOOGLE_API_KEY) in environment."
             )
-        )
+        return providers
 
-    if not provider_factories:
-        raise ValueError(
-            "No LLM provider available. Set GROQ_API_KEY or GOOGLE_API_KEY in .env"
-        )
+    @staticmethod
+    def _maybe_mark_unavailable(name: str, exc: Exception) -> None:
+        if name.startswith("Groq:"):
+            err_lower = str(exc).lower()
+            if "model_not_found" in err_lower or "does not exist" in err_lower:
+                _UNAVAILABLE_GROQ_MODELS.add(name.split(":", 1)[1])
 
-    return _LLMFallback(provider_factories)
+    async def ainvoke(self, messages: list[Any]) -> Any:
+        providers = self._get_providers()
+        last_error: Optional[Exception] = None
+        for name, llm in providers:
+            try:
+                return await llm.ainvoke(messages)
+            except Exception as exc:
+                self._maybe_mark_unavailable(name, exc)
+                logger.warning(
+                    "llm_provider_failed",
+                    provider=name,
+                    error=str(exc),
+                )
+                last_error = exc
+        raise last_error or RuntimeError("LLM invocation failed")
+
+    async def astream(self, messages: list[Any]) -> AsyncIterator[str]:
+        providers = self._get_providers()
+        last_error: Optional[Exception] = None
+        for name, llm in providers:
+            emitted_any = False
+            try:
+                async for chunk in llm.astream(messages):
+                    content = getattr(chunk, "content", "")
+                    if isinstance(content, list):
+                        text = "".join(
+                            part.get("text", "") if isinstance(part, dict) else str(part)
+                            for part in content
+                        )
+                    else:
+                        text = str(content or "")
+                    if text:
+                        emitted_any = True
+                        yield text
+                return
+            except Exception as exc:
+                self._maybe_mark_unavailable(name, exc)
+                logger.warning(
+                    "llm_stream_provider_failed",
+                    provider=name,
+                    emitted_any=emitted_any,
+                    error=str(exc),
+                )
+                last_error = exc
+                if emitted_any:
+                    raise
+        if last_error:
+            raise last_error
+
+
+def get_llm(temperature: float = 0.1, max_tokens: int = 1024) -> _LLMFallback:
+    """Returns a lazy multi-provider LLM wrapper (Groq -> Gemini)."""
+    return _LLMFallback(temperature=temperature, max_tokens=max_tokens)
 
 
 # ── Search Agent ───────────────────────────────────────────────────────────────
 
 class SearchAgent:
-    """
-    Researches a query using real-time web search + LLM synthesis.
+    """Researches a query via Tavily (max 3 results) + lean Groq synthesis."""
 
-    Flow:
-        query → WebSearchTool → raw results → LLM synthesis → AgentResult
+    SYSTEM_PROMPT = (
+        "Synthesize ONLY the provided search snippets into a factual, cited summary "
+        "(120-220 words). Use inline citations [1], [2]. Do not invent facts. "
+        "End with 'Sources:' listing URLs used."
+    )
 
-    The LLM step is crucial: raw search snippets are noisy and
-    disconnected. The LLM synthesizes them into a coherent answer
-    while citing sources — much more useful for downstream agents.
-    """
-
-    SYSTEM_PROMPT = """You are a precise research assistant. Your job is to synthesize web search results into a clear, factual answer.
-
-Rules:
-- Answer ONLY based on the provided search results. Do not use prior knowledge.
-- Cite sources inline using [1], [2], etc. matching the numbered results.
-- If results are insufficient, say so clearly.
-- Be concise but complete. Aim for 150-300 words.
-- Structure: direct answer first, then supporting details.
-- End with a "Sources:" section listing the URLs used."""
-
-    def __init__(self):
-        self._search_tool = WebSearchTool()
-        self._llm = get_llm(temperature=0.1)
+    def __init__(self, search_tool: Optional[WebSearchTool] = None, llm: Optional[Any] = None):
+        self._search_tool = search_tool or WebSearchTool()
+        self._llm = llm or get_llm(temperature=0.1, max_tokens=1024)
         logger.info(
             "search_agent_initialized",
             provider=settings.default_llm_provider,
             model=settings.get_llm_model_name(),
         )
 
-    # ── LangGraph Node Entry Point ─────────────────────────────────────────────
-
     async def run(self, state: ResearchState) -> ResearchState:
-        """
-        LangGraph node function. Signature must be:
-            async def run(self, state: StateType) -> StateType
-
-        Reads: state["query"]
-        Writes: state["search_result"], state["sources"], state["errors"]
-        """
-        query = state.get("query", "")
+        query = state.get("effective_query") or state.get("query", "")
         if not query:
             logger.warning("search_agent_empty_query")
             return {
@@ -229,21 +236,14 @@ Rules:
             }
 
         start = time.perf_counter()
-
         try:
-            # Run with timeout
             result = await asyncio.wait_for(
                 self._execute(query),
                 timeout=settings.agent_timeout_seconds,
             )
         except asyncio.TimeoutError:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
-            logger.error(
-                "search_agent_timeout",
-                query=query,
-                timeout=settings.agent_timeout_seconds,
-                latency_ms=latency_ms,
-            )
+            logger.error("search_agent_timeout", query=query, latency_ms=latency_ms)
             result = AgentResult(
                 agent_name="SearchAgent",
                 status=AgentStatus.TIMEOUT,
@@ -251,17 +251,28 @@ Rules:
                 error=f"Search timed out after {settings.agent_timeout_seconds}s",
                 latency_ms=latency_ms,
             )
+        except Exception as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            logger.error("search_agent_error", query=query, error=str(exc))
+            result = AgentResult(
+                agent_name="SearchAgent",
+                status=AgentStatus.FAILED,
+                output="",
+                error=str(exc),
+                latency_ms=latency_ms,
+            )
 
-        # Update state
-        current_sources = state.get("sources", [])
-        current_errors = state.get("errors", [])
+        current_sources = list(state.get("sources", []))
+        current_errors = list(state.get("errors", []))
 
         if result.status == AgentStatus.SUCCESS and result.raw_data:
             new_sources = [r.url for r in result.raw_data.results if r.url]
-            current_sources = list(set(current_sources + new_sources))
+            for src in new_sources:
+                if src not in current_sources:
+                    current_sources.append(src)
 
         if result.error:
-            current_errors = current_errors + [f"SearchAgent: {result.error}"]
+            current_errors.append(f"SearchAgent: {result.error}")
 
         return {
             **state,
@@ -270,17 +281,13 @@ Rules:
             "errors": current_errors,
         }
 
-    # ── Core Execution ─────────────────────────────────────────────────────────
-
     async def _execute(self, query: str) -> AgentResult:
-        """Search → synthesize → return AgentResult."""
         start = time.perf_counter()
-
         with AgentCallLogger(logger, "SearchAgent", query) as call_log:
-            # Step 1: Web search
+            # Tavily free tier: max 3 results
             search_response: SearchResponse = await self._search_tool.search(
                 query=query,
-                max_results=5,
+                max_results=3,
                 search_depth="basic",
                 include_answer=True,
             )
@@ -294,9 +301,7 @@ Rules:
                     latency_ms=round((time.perf_counter() - start) * 1000, 2),
                 )
 
-            # Step 2: LLM synthesis
             synthesized = await self._synthesize(query, search_response)
-
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
             call_log.set_output(synthesized[:200])
 
@@ -314,45 +319,27 @@ Rules:
 
     @retry(
         stop=stop_after_attempt(settings.max_retries),
-        wait=wait_exponential(
-            multiplier=settings.retry_base_delay,
-            min=1,
-            max=10,
-        ),
+        wait=wait_exponential(multiplier=settings.retry_base_delay, min=1, max=8),
         retry=retry_if_exception_type(Exception),
         before_sleep=before_sleep_log(logging.getLogger(__name__), logging.WARNING),
         reraise=True,
     )
     async def _synthesize(self, query: str, search_response: SearchResponse) -> str:
-        """
-        Uses LLM to synthesize raw search results into a coherent answer.
-        Retried up to MAX_RETRIES times on failure.
-        """
-        context = search_response.to_context_string()
-
-        user_prompt = f"""Research query: {query}
-
-Search Results:
-{context}
-
-Please synthesize these results into a clear, cited answer."""
-
+        # Lean prompt: max 3 results, each snippet <= 300 chars
+        context = search_response.to_context_string(max_snippet_chars=300)
+        user_prompt = (
+            f"Query: {query}\n\n"
+            f"Search Snippets:\n{context}\n\n"
+            "Synthesize a clear, cited summary."
+        )
         messages = [
             SystemMessage(content=self.SYSTEM_PROMPT),
             HumanMessage(content=user_prompt),
         ]
-
-        # LLM call — async invoke
         response = await self._llm.ainvoke(messages)
         return response.content.strip()
 
-    # ── Direct call interface (for testing without LangGraph) ─────────────────
-
     async def search(self, query: str) -> AgentResult:
-        """
-        Convenience method for direct testing outside LangGraph.
-        Usage: result = await agent.search("your query")
-        """
         state: ResearchState = {"query": query, "sources": [], "errors": []}
         new_state = await self.run(state)
         return new_state["search_result"]

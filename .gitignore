@@ -1,4 +1,4 @@
-﻿# Secrets
+# Secrets
 .env
 .env.local
 
@@ -11,12 +11,14 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
+# Frontend build / deps
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
 # Data (large files, regenerated at runtime)
 data/
 evaluation/results/
-
-# Test scripts (temporary)
-test_*.py
 
 # OS files
 .DS_Store

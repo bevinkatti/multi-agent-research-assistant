@@ -1,141 +1,83 @@
-﻿---
+---
 title: Multi Agent Research Assistant
 emoji: 🤖
 colorFrom: blue
 colorTo: indigo
-sdk: streamlit
-sdk_version: 1.39.0
-app_file: frontend/app.py
+sdk: docker
+app_port: 7860
 pinned: false
 ---
 # ⬡ Multi-Agent AI Research Assistant
 
-> A production-grade multi-agent research system with real-time web search, RAG over documents, critic scoring, and RAGAS evaluation. Built with LangGraph, Groq, FAISS, FastAPI, and Streamlit.
+> A production-grade multi-agent research system combining real-time Tavily web search, persistent ChromaDB RAG, dual LLM + deterministic source cross-check Critic scoring, token-by-token Groq SSE streaming, and RAGAS evaluation in a single Docker container.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-green.svg)](https://fastapi.tiangolo.com)
-[![LangGraph](https://img.shields.io/badge/LangGraph-0.4-orange.svg)](https://langchain-ai.github.io/langgraph)
-[![RAGAS](https://img.shields.io/badge/RAGAS-0.2-purple.svg)](https://docs.ragas.io)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.1-orange.svg)](https://langchain-ai.github.io/langgraph)
+[![Next.js 14](https://img.shields.io/badge/Next.js-14-black.svg)](https://nextjs.org)
+[![ChromaDB](https://img.shields.io/badge/ChromaDB-Persistent-blue.svg)](https://www.trychroma.com)
+[![RAGAS](https://img.shields.io/badge/RAGAS-Evaluation-purple.svg)](https://docs.ragas.io)
 
----
-
-## Demo
-![Demo](Demos/demo.gif)  
-🚀 **[Try it live on Hugging Face Spaces](https://huggingface.co/spaces/bevinkatti/research-assistant)** 
-
-> Example ;  
-Query: *"What memory mechanisms do LLM agents use?"*   
-
-
-```
-Agent Pipeline:
-  ● SearchAgent    4015ms  — Tavily web search + Groq synthesis
-  ● ReaderAgent    1862ms  — FAISS semantic retrieval + Groq synthesis  
-  ● CriticAgent    1858ms  — 5-dimension quality scoring
-  ● Synthesizer    7722ms  — Final answer with confidence
-
-Critic Scorecard: PASS  0.785 overall
-  Faithfulness      0.800  ████████████████████░░░░
-  Relevance         0.900  ██████████████████████░░
-  Groundedness      0.700  ██████████████████░░░░░░
-  Consistency       0.600  ███████████████░░░░░░░░░
-  Hallucination Safety 0.900  ██████████████████████░░
-```  
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                    User Query (via API / UI)                     │
-└───────────────────────────┬─────────────────────────────────────┘
-                            │
-                            ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    ResearchOrchestrator                          │
-│                    (LangGraph StateGraph)                        │
-│                                                                  │
-│   ┌──────────────────────────────────────┐                      │
-│   │         parallel_research node        │                      │
-│   │                                       │                      │
-│   │  ┌─────────────┐  ┌───────────────┐  │                      │
-│   │  │ SearchAgent  │  │  ReaderAgent  │  │  ← asyncio.gather()  │
-│   │  │             │  │               │  │                      │
-│   │  │ Tavily API  │  │ FAISS Search  │  │                      │
-│   │  │ + Groq LLM  │  │ + Groq LLM    │  │                      │
-│   │  └─────────────┘  └───────────────┘  │                      │
-│   └──────────────────────────────────────┘                      │
-│                            │                                     │
-│                            ▼                                     │
-│                   ┌─────────────────┐                           │
-│                   │   CriticAgent   │                           │
-│                   │ 5-dim scorecard │                           │
-│                   └────────┬────────┘                           │
-│                            │                                     │
-│              (conditional routing)                               │
-│           pass/escalate ◄──┴──► retry                           │
-│                            │                                     │
-│                            ▼                                     │
-│                   ┌─────────────────┐                           │
-│                   │  Synthesizer    │                           │
-│                   │ Final answer    │                           │
-│                   └─────────────────┘                           │
-└─────────────────────────────────────────────────────────────────┘
-                            │
-              ┌─────────────┴──────────────┐
-              ▼                            ▼
-   ┌──────────────────┐        ┌──────────────────────┐
-   │  FastAPI Backend  │        │  Streamlit Frontend  │
-   │  /research (POST) │        │  Live agent activity │
-   │  /ingest  (POST)  │        │  Critic scorecard    │
-   │  /evaluate(POST)  │        │  Benchmark results   │
-   └──────────────────┘        └──────────────────────┘
+┌───────────────────────────────────────────────────────────────────────────┐
+│                Next.js 14 Static Export (frontend/out/)                   │
+│       Research (Live SSE) · Documents (Admin Key) · Evaluation            │
+└────────────────────────────────────┬──────────────────────────────────────┘
+                                     │ Same-origin HTTP / SSE (port 7860)
+                                     ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│                        FastAPI Backend (/api/*)                           │
+│   · slowapi IP rate limit (5/min, X-Forwarded-For) + 500-char max query   │
+│   · TTLCache (50 entries, 300s) with synthetic SSE replay & ingest clear  │
+│   · Admin X-API-Key (hmac.compare_digest) for /api/ingest & /api/evaluate │
+│   · Lifespan warm-up: all-MiniLM-L6-v2 + ChromaDB /data/chroma probe      │
+└────────────────────────────────────┬──────────────────────────────────────┘
+                                     │
+                                     ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│                  ResearchOrchestrator (LangGraph StateGraph)              │
+│                                                                           │
+│   ┌───────────────────────────────────────────────────────────────────┐   │
+│   │  1. parallel_research (asyncio.gather)                            │   │
+│   │     ├── SearchAgent: Tavily (max 3 results, <=300c) + Groq        │   │
+│   │     └── ReaderAgent: ChromaDB (top-k=3, <=400c)   + Groq        │   │
+│   └──────────────────────────────┬────────────────────────────────────┘   │
+│                                  ▼                                        │
+│   ┌───────────────────────────────────────────────────────────────────┐   │
+│   │  2. critic (asyncio.gather)                                       │   │
+│   │     ├── 5-dim LLM JSON judge (<=500c agent summaries)             │   │
+│   │     └── Deterministic heuristic cross-check vs raw chunks/snippets │   │
+│   │     └── Final = 0.6 * LLM Score + 0.4 * Verified Score            │   │
+│   └──────────────────────────────┬────────────────────────────────────┘   │
+│                                  │                                        │
+│         score < 0.6 & retries < 2├──► refine_retry ──► loop to step 1    │
+│                                  ▼                                        │
+│   ┌───────────────────────────────────────────────────────────────────┐   │
+│   │  3. Synthesizer (Groq async token streaming over SSE)             │   │
+│   └───────────────────────────────────────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Data Flow
+### Key Production Guarantees
 
-```
-PDF / URL
-    │
-    ▼
-PDFLoaderTool ──► TextChunker (512 chars, 50 overlap)
-    │
-    ▼
-SentenceTransformer (all-MiniLM-L6-v2, 384-dim)
-    │
-    ▼
-FAISS IndexFlatIP (cosine similarity via L2-norm + inner product)
-    │
-    ▼  (at query time)
-Top-k chunks ──► ReaderAgent ──► Groq LLM ──► Grounded answer
-```
+- **Honest Storage Fallback (`tools/chroma_store.py`)**: On FastAPI startup, the app probes `/data/chroma` for write access. If mounted and writable, `is_ephemeral = false`; otherwise it falls back to `/tmp/chroma`, logs a `structlog` warning, sets `is_ephemeral = true`, and displays a persistent amber banner in the UI.
+- **Independent Verification (`agents/critic_agent.py`)**: Every Critic pass runs a deterministic noun-phrase overlap check and regex numeric claim cross-check against raw Tavily snippets and ChromaDB chunks concurrently alongside the 5-dimension Groq judge, reporting **LLM Score** and **Verified Score** separately.
+- **Zero Client-Side Secret Leakage**: `RESEARCH_API_KEY` is never compiled into `NEXT_PUBLIC_*` variables. Admin keys are entered at runtime in the browser and held only in `sessionStorage` for `X-API-Key` requests.
+- **Zero Cold-Start Embedding Latency**: `all-MiniLM-L6-v2` is pre-cached during Docker build (`HF_HOME=/app/.cache/huggingface`) and warm-loaded inside FastAPI's `lifespan` manager at boot.
 
 ---
 
-## Tech Stack
+## Benchmark Scope & Results
 
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| Orchestration | LangGraph 0.4 | Stateful multi-agent graph with conditional routing |
-| LLM | Groq (llama-3.3-70b) | Fast inference, free tier |
-| Web Search | Tavily API | Real-time web search with relevance scoring |
-| Embeddings | sentence-transformers (all-MiniLM-L6-v2) | 384-dim semantic embeddings |
-| Vector Store | FAISS (IndexFlatIP) | Cosine similarity search, disk-persistent |
-| Document Loading | pypdf + BeautifulSoup | PDF and HTML ingestion |
-| Backend | FastAPI + uvicorn | Async REST API with SSE streaming |
-| Frontend | Streamlit | Live agent activity dashboard |
-| Evaluation | RAGAS 0.2 | Faithfulness, relevancy, context recall |
-| Logging | structlog | Structured JSON logging with latency tracking |
-| Retries | tenacity | Exponential backoff, max 3 retries |
-| Containerization | Docker + docker-compose | Reproducible deployment |
+The evaluation suite (`evaluation/ragas_eval.py`) spans **30 questions**:
+- **20 core AI/ML questions** across `llm_agents`, `rag`, `transformers`, and `evaluation`
+- **10 cross-domain questions** across `climate_science` (4), `economics` (3), and `biology` (3)
 
----
-
-## Benchmark Results
-
-Evaluated on a hardcoded 20-question benchmark across 4 categories using RAGAS metrics.
-
-### Overall Scores
+### Core 20-Question Baseline Summary
 
 | Metric | Score |
 |--------|-------|
@@ -144,171 +86,83 @@ Evaluated on a hardcoded 20-question benchmark across 4 categories using RAGAS m
 | **Context Recall** | 0.875 |
 | **Overall RAGAS** | **0.927** |
 
-### Category Breakdown
+### Category Breakdown (`eval/benchmark_results.json`)
 
-| Category | Questions | Overall | Avg Latency |
-|----------|-----------|---------|-------------|
-| LLM Agents | 5 | 0.94 | ~7.2s |
-| RAG Systems | 5 | 0.93 | ~7.5s |
-| Transformers | 5 | 0.91 | ~7.1s |
-| Evaluation | 5 | 0.92 | ~7.3s |
+| Category | Questions | Overall Score | Avg Latency |
+|----------|-----------|---------------|-------------|
+| LLM Agents | 5 | 0.940 | 7.2s |
+| RAG | 5 | 0.930 | 7.5s |
+| Transformers | 5 | 0.910 | 7.1s |
+| Evaluation | 5 | 0.920 | 7.3s |
+| Climate Science | 4 | Pending offline eval | — |
+| Economics | 3 | Pending offline eval | — |
+| Biology | 3 | Pending offline eval | — |
 
-### Per-Agent Latency (typical, Groq free tier)
+> Benchmark covers AI/ML research topics (LLM agents, RAG, transformers, evaluation) alongside a 10-question cross-domain set. Performance on other specialised domains may vary.
 
-| Agent | Latency | Notes |
-|-------|---------|-------|
-| SearchAgent | 3–5s | Tavily search + LLM synthesis |
-| ReaderAgent | 0.5–2s | FAISS retrieval (13ms) + LLM synthesis |
-| CriticAgent | 1–2s | 5-dimension JSON scoring |
-| Synthesizer | 1–2s | Final answer generation |
-| **Total pipeline** | **6–10s** | Search + Reader run in parallel |
-
----
-
-## Project Structure
-
-```
-multi-agent-research-assistant/
-├── agents/
-│   ├── search_agent.py      # Web search + LLM synthesis (LangGraph node)
-│   ├── reader_agent.py      # RAG: FAISS retrieval + LLM synthesis
-│   ├── critic_agent.py      # 5-dimension quality scorecard
-│   └── orchestrator.py      # LangGraph StateGraph coordinator
-├── tools/
-│   ├── web_search.py        # Tavily async wrapper with retry
-│   ├── pdf_loader.py        # PDF/URL ingestion + chunking
-│   └── vector_store.py      # FAISS semantic search + persistence
-├── evaluation/
-│   └── ragas_eval.py        # 20-question benchmark + RAGAS scoring
-├── api/
-│   └── main.py              # FastAPI backend (async, SSE streaming)
-├── frontend/
-│   └── app.py               # Streamlit live agent dashboard
-├── tests/
-│   └── test_agents.py       # Pytest unit + integration tests
-├── config.py                # Pydantic BaseSettings (type-validated)
-├── logger.py                # structlog structured logging
-├── Dockerfile
-├── docker-compose.yml
-└── requirements.txt
-```
-
----
-
-## Setup
-
-### Prerequisites
-- Python 3.11+
-- [Groq API key](https://console.groq.com) (free)
-- [Tavily API key](https://app.tavily.com) (free)
-
-### Local Setup
+Run the full 30-question offline benchmark (paced for Groq free-tier RPM/TPD limits) and regenerate `eval/benchmark_results.json`:
 
 ```bash
-# 1. Clone and enter project
-git clone https://github.com/bevinkatti/multi-agent-research-assistant
-cd multi-agent-research-assistant
+python eval/run_benchmark.py --mode full --pace 2.5
+```
 
-# 2. Create virtual environment
+---
+
+## Deploying to Hugging Face Spaces (Docker SDK)
+
+1. Create a new Hugging Face Space with **SDK: Docker** (uses `app_port: 7860` from this README's YAML frontmatter and the multi-stage `Dockerfile`).
+2. Push this repository to your Space.
+3. In **Space Settings → Variables and secrets**, add these **Secrets**:
+   - `GROQ_API_KEY` — from [console.groq.com](https://console.groq.com)
+   - `TAVILY_API_KEY` — from [app.tavily.com](https://app.tavily.com)
+   - `RESEARCH_API_KEY` — your chosen admin secret for `/api/ingest` and `/api/evaluate`
+4. In **Space Settings → Persistent Storage**, attach storage mounted at `/data` (required for ChromaDB persistence across Space restarts; without it, the app falls back to `/tmp/chroma` and displays an ephemeral session warning).
+5. After the Space boots (and after restarting the Space following a document upload), verify ChromaDB persistence via:
+
+```bash
+curl https://<your-space-host>/api/index/stats
+```
+
+Confirm `"is_ephemeral": false`, `"storage_path": "/data/chroma"`, and that `"document_count"` and `"chunk_count"` remain preserved across restarts.
+
+---
+
+## Local Development
+
+```bash
+# 1. Python backend environment
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\Activate.ps1
-
-# 3. Install dependencies
 pip install -r requirements.txt
+cp .env.example .env            # Add GROQ_API_KEY, TAVILY_API_KEY, RESEARCH_API_KEY
 
-# 4. Configure environment
-cp .env.example .env
-# Edit .env and add your GROQ_API_KEY and TAVILY_API_KEY
+# 2. Build static frontend
+cd frontend
+npm ci
+npm run build
+cd ..
 
-# 5. Create data directories
-mkdir -p data/faiss_index evaluation/results
-
-# 6. Start the API
-uvicorn api.main:app --reload --port 8000
-
-# 7. Start the frontend (new terminal)
-streamlit run frontend/app.py --server.port 8501
+# 3. Start unified FastAPI + static UI server on port 7860
+uvicorn api.main:app --host 0.0.0.0 --port 7860
 ```
 
-Open `http://localhost:8501` for the UI, `http://localhost:8000/docs` for the API.
+Open `http://localhost:7860` for the web UI and `http://localhost:7860/api/health` for the health endpoint.
 
-### Docker Setup
+### Running Tests
 
 ```bash
-# Build and run both services
-docker-compose up --build
-
-# API:      http://localhost:8000
-# Frontend: http://localhost:8501
-# API docs: http://localhost:8000/docs
+python -m pytest tests/ -v
 ```
 
 ---
 
 ## API Reference
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/health` | System status, model info, index size |
-| POST | `/research` | Run full multi-agent pipeline |
-| POST | `/ingest` | Ingest PDFs/URLs into FAISS |
-| GET | `/index/stats` | Vector store statistics |
-| POST | `/evaluate` | Start RAGAS benchmark (background job) |
-| GET | `/evaluate/{job_id}` | Poll benchmark job status |
-| GET | `/evaluate/results/latest` | Get latest benchmark report |
-
-### Example: Research Query
-
-```bash
-curl -X POST http://localhost:8000/research \
-  -H "Content-Type: application/json" \
-  -d '{"query": "How does FAISS enable efficient similarity search?"}'
-```
-
-```json
-{
-  "request_id": "a3f9b2c1",
-  "query": "How does FAISS enable efficient similarity search?",
-  "final_answer": "FAISS uses approximate nearest neighbor...",
-  "sources": ["https://engineering.fb.com/..."],
-  "total_latency_ms": 7340,
-  "critic_scorecard": {
-    "overall_score": 0.82,
-    "recommendation": "pass",
-    "dimensions": { ... }
-  }
-}
-```
-
----
-
-## Deployment: Hugging Face Spaces
-
-1. Create a new Space → Docker SDK
-2. Push this repository
-3. Add secrets in Space Settings:
-   - `GROQ_API_KEY`
-   - `TAVILY_API_KEY`
-4. HF Spaces uses `Dockerfile` automatically
-
-> Note: On HF Spaces free tier, use `FAISS_INDEX_PATH=/tmp/faiss_index` since the filesystem is ephemeral.
-
----
-
-## Running Tests
-
-```bash
-pytest tests/ -v
-```
-
----
-
-*Built as a portfolio project demonstrating production multi-agent system design.*  
-*Abhishek Bevinkatti*
-  
----
-Query Box![Query](Demos/1.png)  
-
-Multi Agent Pipeline![Multi Agent Pipeline](Demos/2.png)  
-
-Answer With Sources !![Answer with Sources](Demos/3.png)
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `GET` | `/api/health` | Public | Health check, active LLM model, index stats, uptime |
+| `GET` | `/api/index/stats` | Public | `document_count`, `chunk_count`, `last_updated`, `storage_path`, `is_ephemeral` |
+| `POST` | `/api/research` | Public (5/min/IP) | SSE stream (`agent_status`, `critic_score`, `retry`, `sources`, `token`, `done`, `error`) |
+| `GET` | `/api/evaluate/latest` | Public | Pre-computed 30-question benchmark JSON |
+| `POST` | `/api/ingest` | `X-API-Key` | Multipart PDF upload or JSON URLs; invalidates research cache |
+| `POST` | `/api/evaluate` | `X-API-Key` | SSE streaming RAGAS evaluation (`mode: "quick"` or `"full"`) |
