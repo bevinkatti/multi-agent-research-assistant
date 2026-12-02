@@ -9,7 +9,7 @@ pinned: false
 ---
 # ⬡ Multi-Agent AI Research Assistant
 
-> A production-grade multi-agent research system combining real-time Tavily web search, persistent ChromaDB RAG, dual LLM + deterministic source cross-check Critic scoring, token-by-token Groq SSE streaming, and RAGAS evaluation in a single Docker container.
+> A production-grade multi-agent research system combining real-time Tavily web search, persistent ChromaDB RAG, dual LLM + source cross-check Critic scoring, token-by-token Groq SSE streaming, and RAGAS evaluation in a single Docker container.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-green.svg)](https://fastapi.tiangolo.com)
@@ -20,64 +20,61 @@ pinned: false
 
 ---
 
-## Architecture
-
-```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                Next.js 14 Static Export (frontend/out/)                   │
-│       Research (Live SSE) · Documents (Admin Key) · Evaluation            │
-└────────────────────────────────────┬──────────────────────────────────────┘
-                                     │ Same-origin HTTP / SSE (port 7860)
-                                     ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│                        FastAPI Backend (/api/*)                           │
-│   · slowapi IP rate limit (5/min, X-Forwarded-For) + 500-char max query   │
-│   · TTLCache (50 entries, 300s) with synthetic SSE replay & ingest clear  │
-│   · Admin X-API-Key (hmac.compare_digest) for /api/ingest & /api/evaluate │
-│   · Lifespan warm-up: all-MiniLM-L6-v2 + ChromaDB /data/chroma probe      │
-└────────────────────────────────────┬──────────────────────────────────────┘
-                                     │
-                                     ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│                  ResearchOrchestrator (LangGraph StateGraph)              │
-│                                                                           │
-│   ┌───────────────────────────────────────────────────────────────────┐   │
-│   │  1. parallel_research (asyncio.gather)                            │   │
-│   │     ├── SearchAgent: Tavily (max 3 results, <=300c) + Groq        │   │
-│   │     └── ReaderAgent: ChromaDB (top-k=3, <=400c)   + Groq        │   │
-│   └──────────────────────────────┬────────────────────────────────────┘   │
-│                                  ▼                                        │
-│   ┌───────────────────────────────────────────────────────────────────┐   │
-│   │  2. critic (asyncio.gather)                                       │   │
-│   │     ├── 5-dim LLM JSON judge (<=500c agent summaries)             │   │
-│   │     └── Deterministic heuristic cross-check vs raw chunks/snippets │   │
-│   │     └── Final = 0.6 * LLM Score + 0.4 * Verified Score            │   │
-│   └──────────────────────────────┬────────────────────────────────────┘   │
-│                                  │                                        │
-│         score < 0.6 & retries < 2├──► refine_retry ──► loop to step 1    │
-│                                  ▼                                        │
-│   ┌───────────────────────────────────────────────────────────────────┐   │
-│   │  3. Synthesizer (Groq async token streaming over SSE)             │   │
-│   └───────────────────────────────────────────────────────────────────┘   │
-└───────────────────────────────────────────────────────────────────────────┘
-```
-
-### Key Production Guarantees
-
-- **Honest Storage Fallback (`tools/chroma_store.py`)**: On FastAPI startup, the app probes `/data/chroma` for write access. If mounted and writable, `is_ephemeral = false`; otherwise it falls back to `/tmp/chroma`, logs a `structlog` warning, sets `is_ephemeral = true`, and displays a persistent amber banner in the UI.
-- **Independent Verification (`agents/critic_agent.py`)**: Every Critic pass runs a deterministic noun-phrase overlap check and regex numeric claim cross-check against raw Tavily snippets and ChromaDB chunks concurrently alongside the 5-dimension Groq judge, reporting **LLM Score** and **Verified Score** separately.
-- **Zero Client-Side Secret Leakage**: `RESEARCH_API_KEY` is never compiled into `NEXT_PUBLIC_*` variables. Admin keys are entered at runtime in the browser and held only in `sessionStorage` for `X-API-Key` requests.
-- **Zero Cold-Start Embedding Latency**: `all-MiniLM-L6-v2` is pre-cached during Docker build (`HF_HOME=/app/.cache/huggingface`) and warm-loaded inside FastAPI's `lifespan` manager at boot.
+## Demo
+#### 🚀 **[Try it live on Hugging Face Spaces](https://huggingface.co/spaces/bevinkatti/research-assistant)**
 
 ---
 
-## Benchmark Scope & Results
+> Query: *"What memory mechanisms do LLM agents use?"*
 
-The evaluation suite (`evaluation/ragas_eval.py`) spans **30 questions**:
-- **20 core AI/ML questions** across `llm_agents`, `rag`, `transformers`, and `evaluation`
-- **10 cross-domain questions** across `climate_science` (4), `economics` (3), and `biology` (3)
+```text
+Execution Trace (6.4s total):
+  ● SearchAgent  3.34s  — Tavily (max 3 results) + Groq synthesis
+  ● ReaderAgent  0.42s  — ChromaDB (top-3 chunks) + Groq synthesis
+  ● CriticAgent  1.61s  — LLM 0.89 | Verified 0.77 -> Final 0.84 (PASS)
+  ● Synthesizer  1.03s  — Token-by-token Groq SSE stream
+```
 
-### Core 20-Question Baseline Summary
+---
+
+## Architecture
+
+```text
+Next.js 14 Static Export (frontend/out/) ──► FastAPI /api/* (port 7860)
+                                                  │  slowapi (5/min/IP) · TTLCache · X-API-Key
+                                                  ▼
+                                  ResearchOrchestrator (LangGraph)
+                                    ├── SearchAgent (Tavily) ∥ ReaderAgent (ChromaDB)
+                                    ├── CriticAgent (5-dim LLM ∥ deterministic cross-check)
+                                    │      └─ score < 0.6 & retries < 2 ──► refine & loop
+                                    └── Synthesizer (Groq async token streaming over SSE)
+```
+
+- **Honest Persistence**: Probes `/data/chroma` at startup; falls back to `/tmp/chroma` with `is_ephemeral: true` and a persistent UI warning banner if unmounted.
+- **Independent Verification**: Blends 5-dimension Groq scoring (`0.6`) with deterministic noun-phrase overlap and regex numeric checks (`0.4`).
+- **Zero Cold-Start & Zero Leaked Keys**: Pre-caches `all-MiniLM-L6-v2` in Docker (`HF_HOME`), warm-loads in `lifespan`, and stores admin `X-API-Key` only in browser `sessionStorage`.
+- **Safe SSE Caching**: Caches completed payload dicts (`TTLCache(50, 300s)`) and invalidates immediately on every `POST /api/ingest`.
+
+---
+
+## Tech Stack
+
+| Layer | Technology | Purpose |
+|-------|-----------|---------|
+| Orchestration | LangGraph 1.1 | Parallel agent execution + max-2 conditional retry loop |
+| LLM & Search | Groq + Tavily API | Free-tier prompt-budgeted inference, streaming & web search |
+| Embeddings & Vector Store | `all-MiniLM-L6-v2` + ChromaDB | 384-dim cosine retrieval (`512` chars, `50` overlap) |
+| Ingestion | `pypdf` + `BeautifulSoup` | PDF file/bytes & web article extraction |
+| Backend & Security | FastAPI + `slowapi` + `cachetools` | `/api/*` SSE endpoints, `5/min/IP` rate limit, `X-API-Key` auth |
+| Frontend | Next.js 14 (Static Export) + KaTeX | Midnight Slate 3-tab UI served directly by FastAPI |
+| Evaluation | RAGAS | 30-question benchmark (faithfulness, relevancy, context recall) |
+| Observability & Deploy | `structlog` + `tenacity` + Docker | JSON latency logs, exponential retries, UID 1000 container on `7860` |
+
+---
+
+## Benchmark Results
+
+Evaluated across **30 questions**: 20 core AI/ML questions (`llm_agents`, `rag`, `transformers`, `evaluation`) and a 10-question cross-domain set (`climate_science`, `economics`, `biology`).
 
 | Metric | Score |
 |--------|-------|
@@ -86,21 +83,17 @@ The evaluation suite (`evaluation/ragas_eval.py`) spans **30 questions**:
 | **Context Recall** | 0.875 |
 | **Overall RAGAS** | **0.927** |
 
-### Category Breakdown (`eval/benchmark_results.json`)
-
-| Category | Questions | Overall Score | Avg Latency |
-|----------|-----------|---------------|-------------|
-| LLM Agents | 5 | 0.940 | 7.2s |
-| RAG | 5 | 0.930 | 7.5s |
-| Transformers | 5 | 0.910 | 7.1s |
-| Evaluation | 5 | 0.920 | 7.3s |
-| Climate Science | 4 | Pending offline eval | — |
-| Economics | 3 | Pending offline eval | — |
-| Biology | 3 | Pending offline eval | — |
+| Category | Questions | Overall | Avg Latency |
+|----------|-----------|---------|-------------|
+| LLM Agents | 5 | 0.940 | ~7.2s |
+| RAG Systems | 5 | 0.930 | ~7.5s |
+| Transformers | 5 | 0.910 | ~7.1s |
+| Evaluation | 5 | 0.920 | ~7.3s |
+| Climate / Economics / Biology | 4 / 3 / 3 | Pending offline eval | — |
 
 > Benchmark covers AI/ML research topics (LLM agents, RAG, transformers, evaluation) alongside a 10-question cross-domain set. Performance on other specialised domains may vary.
 
-Run the full 30-question offline benchmark (paced for Groq free-tier RPM/TPD limits) and regenerate `eval/benchmark_results.json`:
+Run the full 30-question offline benchmark (rate-limit paced) to update `eval/benchmark_results.json`:
 
 ```bash
 python eval/run_benchmark.py --mode full --pace 2.5
@@ -108,51 +101,50 @@ python eval/run_benchmark.py --mode full --pace 2.5
 
 ---
 
-## Deploying to Hugging Face Spaces (Docker SDK)
+## Project Structure
 
-1. Create a new Hugging Face Space with **SDK: Docker** (uses `app_port: 7860` from this README's YAML frontmatter and the multi-stage `Dockerfile`).
-2. Push this repository to your Space.
-3. In **Space Settings → Variables and secrets**, add these **Secrets**:
-   - `GROQ_API_KEY` — from [console.groq.com](https://console.groq.com)
-   - `TAVILY_API_KEY` — from [app.tavily.com](https://app.tavily.com)
-   - `RESEARCH_API_KEY` — your chosen admin secret for `/api/ingest` and `/api/evaluate`
-4. In **Space Settings → Persistent Storage**, attach storage mounted at `/data` (required for ChromaDB persistence across Space restarts; without it, the app falls back to `/tmp/chroma` and displays an ephemeral session warning).
-5. After the Space boots (and after restarting the Space following a document upload), verify ChromaDB persistence via:
-
-```bash
-curl https://<your-space-host>/api/index/stats
+```text
+multi-agent-research-assistant/
+├── agents/          # search_agent.py, reader_agent.py, critic_agent.py, orchestrator.py
+├── tools/           # chroma_store.py, pdf_loader.py, web_search.py
+├── evaluation/      # ragas_eval.py (30-question RAGAS evaluator)
+├── eval/            # run_benchmark.py & benchmark_results.json
+├── api/main.py      # FastAPI server (/api/* + static frontend on port 7860)
+├── frontend/        # Next.js 14 App Router static export (frontend/out/)
+├── tests/           # Pytest unit & integration suite
+├── config.py        # Pydantic BaseSettings
+├── logger.py        # structlog JSON logger
+└── Dockerfile       # Multi-stage Node 20 + Python 3.11 (UID 1000)
 ```
-
-Confirm `"is_ephemeral": false`, `"storage_path": "/data/chroma"`, and that `"document_count"` and `"chunk_count"` remain preserved across restarts.
 
 ---
 
-## Local Development
+## Local Setup
+
+### Quickest (Docker)
 
 ```bash
-# 1. Python backend environment
+cp .env.example .env            # Add GROQ_API_KEY, TAVILY_API_KEY, RESEARCH_API_KEY
+docker compose up --build       # Runs UI + API at http://localhost:7860
+```
+
+### Manual (Python + Node)
+
+```bash
+# 1. Backend
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 cp .env.example .env            # Add GROQ_API_KEY, TAVILY_API_KEY, RESEARCH_API_KEY
 
-# 2. Build static frontend
-cd frontend
-npm ci
-npm run build
-cd ..
+# 2. Frontend static build
+cd frontend && npm ci && npm run build && cd ..
 
-# 3. Start unified FastAPI + static UI server on port 7860
+# 3. Start server (serves both UI and /api/*)
 uvicorn api.main:app --host 0.0.0.0 --port 7860
 ```
 
-Open `http://localhost:7860` for the web UI and `http://localhost:7860/api/health` for the health endpoint.
-
-### Running Tests
-
-```bash
-python -m pytest tests/ -v
-```
+Open **http://localhost:7860** for the app and **http://localhost:7860/docs** for the API docs.
 
 ---
 
@@ -160,9 +152,35 @@ python -m pytest tests/ -v
 
 | Method | Endpoint | Auth | Description |
 |--------|----------|------|-------------|
-| `GET` | `/api/health` | Public | Health check, active LLM model, index stats, uptime |
+| `GET` | `/api/health` | Public | Health check, active model, index size, uptime |
 | `GET` | `/api/index/stats` | Public | `document_count`, `chunk_count`, `last_updated`, `storage_path`, `is_ephemeral` |
-| `POST` | `/api/research` | Public (5/min/IP) | SSE stream (`agent_status`, `critic_score`, `retry`, `sources`, `token`, `done`, `error`) |
-| `GET` | `/api/evaluate/latest` | Public | Pre-computed 30-question benchmark JSON |
-| `POST` | `/api/ingest` | `X-API-Key` | Multipart PDF upload or JSON URLs; invalidates research cache |
-| `POST` | `/api/evaluate` | `X-API-Key` | SSE streaming RAGAS evaluation (`mode: "quick"` or `"full"`) |
+| `POST` | `/api/research` | Public (`5/min/IP`) | SSE stream (`agent_status`, `critic_score`, `retry`, `sources`, `token`, `done`) |
+| `GET` | `/api/evaluate/latest` | Public | Pre-computed 30-question benchmark report JSON |
+| `POST` | `/api/ingest` | `X-API-Key` | Multipart PDF upload or JSON URLs (clears research cache) |
+| `POST` | `/api/evaluate` | `X-API-Key` | SSE streaming RAGAS eval (`mode: "quick"` or `"full"`) |
+
+```bash
+curl -N -X POST http://localhost:7860/api/research \
+  -H "Content-Type: application/json" \
+  -d '{"query": "How does Flash Attention reduce transformer memory usage?"}'
+```
+
+---
+
+## Running Tests
+
+```bash
+python -m pytest tests/ -v
+```
+
+---
+
+*Built as a portfolio project demonstrating production multi-agent system design.*  
+*Abhishek Bevinkatti*
+
+---
+Query Box![Query](Demos/1.png)  
+
+Multi Agent Pipeline![Multi Agent Pipeline](Demos/2.png)  
+
+Answer With Sources !![Answer with Sources](Demos/3.png)
