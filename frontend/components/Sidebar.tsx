@@ -39,11 +39,11 @@ const NAV_ITEMS: Array<{
   label: string;
   Icon: typeof Home;
 }> = [
-  { id: "home", label: "Home", Icon: Home },
-  { id: "research", label: "Research", Icon: Search },
-  { id: "evaluations", label: "Evaluations", Icon: FlaskConical },
-  { id: "documents", label: "Document library", Icon: FolderOpen },
-];
+    { id: "home", label: "Home", Icon: Home },
+    { id: "research", label: "Research", Icon: Search },
+    { id: "evaluations", label: "Evaluations", Icon: FlaskConical },
+    { id: "documents", label: "Document library", Icon: FolderOpen },
+  ];
 
 export function Sidebar({
   activeSection,
@@ -69,7 +69,7 @@ export function Sidebar({
   const content = (
     <div className="flex h-full flex-col bg-[#0E0E12] text-[#F4F4F5]">
       {/* Brand Header */}
-      <div className="flex items-center justify-between px-4 pb-3 pt-4">
+      <div className="flex items-center justify-between px-4 pb-6 pt-5">
         <button
           type="button"
           onClick={() => {
@@ -95,7 +95,7 @@ export function Sidebar({
       </div>
 
       {/* New Research Button */}
-      <div className="px-3 pb-3">
+      <div className="px-3 pb-4">
         <button
           type="button"
           onClick={() => {
@@ -121,17 +121,15 @@ export function Sidebar({
                 onSelectSection(id);
                 onCloseMobile();
               }}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] transition-colors ${
-                isActive
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] transition-colors ${isActive
                   ? "bg-white/[0.08] font-medium text-white"
                   : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#F4F4F5]"
-              }`}
+                }`}
             >
               <span className="flex items-center gap-2.5">
                 <Icon
-                  className={`h-4 w-4 ${
-                    isActive ? "text-white" : "text-[#71717A]"
-                  }`}
+                  className={`h-4 w-4 ${isActive ? "text-white" : "text-[#71717A]"
+                    }`}
                 />
                 <span>{label}</span>
               </span>
@@ -182,11 +180,10 @@ export function Sidebar({
                     onCloseMobile();
                   }}
                   title={item.query}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-                    selected
+                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${selected
                       ? "bg-white/[0.08] text-white"
                       : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#F4F4F5]"
-                  }`}
+                    }`}
                 >
                   <FileText className="h-3.5 w-3.5 shrink-0 text-[#71717A]" />
                   <span className="truncate">{item.query}</span>
@@ -252,9 +249,8 @@ export function Sidebar({
             </div>
           </div>
           <ChevronRight
-            className={`h-3.5 w-3.5 shrink-0 text-[#71717A] transition-transform ${
-              keyEditorOpen ? "rotate-90" : ""
-            }`}
+            className={`h-3.5 w-3.5 shrink-0 text-[#71717A] transition-transform ${keyEditorOpen ? "rotate-90" : ""
+              }`}
           />
         </button>
       </div>

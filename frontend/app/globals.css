@@ -8,26 +8,64 @@
 
 html,
 body {
-  background-color: #0B0B0F;
+  background-color: #0A0A0C;
   color: #F4F4F5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Subtle top-right ambient lighting inspired by reference */
+/* Organic atmospheric watercolor glow using only #0A0A0C, #141B34, #3B5288, #422F21, #714C30 */
+body.openai-ambient,
 .openai-ambient {
-  background-color: #0B0B0F;
+  background-color: #0A0A0C;
   background-image:
     radial-gradient(
-      ellipse 55% 32% at 82% -6%,
-      rgba(124, 58, 237, 0.16),
-      transparent 70%
+      ellipse 46% 76% at 102% 52%,
+      rgba(59, 82, 136, 0.62) 0%,
+      rgba(59, 82, 136, 0.32) 36%,
+      rgba(20, 27, 52, 0.1) 68%,
+      rgba(20, 27, 52, 0) 94%
     ),
     radial-gradient(
-      ellipse 45% 28% at 62% -10%,
-      rgba(56, 189, 248, 0.1),
-      transparent 70%
+      ellipse 66% 70% at 89% 89%,
+      rgba(113, 76, 48, 0.88) 0%,
+      rgba(113, 76, 48, 0.6) 28%,
+      rgba(66, 47, 33, 0.28) 56%,
+      rgba(66, 47, 33, 0.07) 82%,
+      rgba(66, 47, 33, 0) 96%
+    ),
+    radial-gradient(
+      ellipse 60% 66% at 72% 67%,
+      rgba(66, 47, 33, 0.56) 0%,
+      rgba(66, 47, 33, 0.34) 34%,
+      rgba(66, 47, 33, 0.11) 66%,
+      rgba(66, 47, 33, 0) 94%
+    ),
+    radial-gradient(
+      ellipse 62% 68% at 80% 28%,
+      rgba(59, 82, 136, 0.36) 0%,
+      rgba(20, 27, 52, 0.28) 36%,
+      rgba(20, 27, 52, 0.09) 68%,
+      rgba(20, 27, 52, 0) 94%
+    ),
+    radial-gradient(
+      ellipse 64% 74% at 98% 34%,
+      rgba(59, 82, 136, 0.9) 0%,
+      rgba(59, 82, 136, 0.64) 28%,
+      rgba(20, 27, 52, 0.32) 56%,
+      rgba(20, 27, 52, 0.08) 80%,
+      rgba(20, 27, 52, 0) 96%
+    ),
+    radial-gradient(
+      ellipse 72% 96% at 96% 38%,
+      rgba(20, 27, 52, 0.94) 0%,
+      rgba(20, 27, 52, 0.68) 32%,
+      rgba(20, 27, 52, 0.3) 60%,
+      rgba(20, 27, 52, 0.08) 82%,
+      rgba(20, 27, 52, 0) 96%
     );
   background-repeat: no-repeat;
+  background-attachment: fixed;
+  background-size: 100% 100%;
 }
 
 /* Refined charcoal panel surface */

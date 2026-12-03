@@ -17,7 +17,6 @@ export function HexagonLogo({ className = "h-6 w-6" }: HexagonLogoProps) {
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      <circle cx="12" cy="12" r="2.2" fill="#34D399" />
     </svg>
   );
 }

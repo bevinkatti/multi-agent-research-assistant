@@ -1,14 +1,12 @@
 "use client";
 
 import { Box, Check, Loader2, X } from "lucide-react";
-import { AgentName, DoneEvent, SourcesEvent } from "@/lib/api";
+import { AgentName, DoneEvent } from "@/lib/api";
 import { AgentRowState, formatDuration } from "@/lib/researchTypes";
 
 interface ExecutionWaterfallProps {
   agents: Record<AgentName, AgentRowState>;
   doneInfo: DoneEvent | null;
-  sources?: SourcesEvent | null;
-  indexChunkCount?: number | null;
 }
 
 const TRACE_ROWS: Array<{
@@ -41,8 +39,6 @@ const TRACE_ROWS: Array<{
 export function ExecutionWaterfall({
   agents,
   doneInfo,
-  sources = null,
-  indexChunkCount = null,
 }: ExecutionWaterfallProps) {
   const durations: Record<AgentName, number> = {
     search: agents.search.latency_ms ?? 0,
@@ -53,9 +49,6 @@ export function ExecutionWaterfall({
 
   const anyActive = Object.values(agents).some((a) => a.status !== "idle");
   const maxDuration = Math.max(1, ...Object.values(durations));
-  const isReaderEmpty =
-    agents.reader.status === "done" &&
-    (sources ? sources.documents.length === 0 : indexChunkCount === 0);
 
   return (
     <section className="panel-surface rounded-2xl p-5">
@@ -80,7 +73,6 @@ export function ExecutionWaterfall({
           const isDone = state.status === "done";
           const isFailed = state.status === "failed";
           const dur = durations[key];
-          const readerMutedEmpty = key === "reader" && isReaderEmpty;
 
           const widthPct =
             state.status === "idle"
@@ -104,9 +96,7 @@ export function ExecutionWaterfall({
                   <X className="h-3.5 w-3.5 shrink-0 text-rose-400" />
                 ) : isDone ? (
                   <Check
-                    className={`h-3.5 w-3.5 shrink-0 ${
-                      readerMutedEmpty ? "text-[#71717A]" : "text-[#34D399]"
-                    }`}
+                    className="h-3.5 w-3.5 shrink-0 text-[#34D399]"
                     strokeWidth={2.4}
                   />
                 ) : (
@@ -131,8 +121,6 @@ export function ExecutionWaterfall({
                         ? "bg-rose-400/80"
                         : isRunning
                         ? `${barGradient} animate-pulse opacity-75`
-                        : readerMutedEmpty
-                        ? "bg-violet-400/40"
                         : barGradient
                     }`}
                     style={{ width: `${widthPct}%` }}

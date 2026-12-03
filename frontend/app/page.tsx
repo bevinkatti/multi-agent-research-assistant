@@ -337,7 +337,7 @@ export default function HomePage() {
         )}
 
         {/* Main Workspace Container */}
-        <main className="mx-auto w-full max-w-[1220px] flex-1 px-5 py-7 sm:px-8">
+        <main className="mx-auto w-full max-w-[1220px] flex-1 px-5 pb-9 pt-8 sm:px-8 lg:pt-12">
           {activeSection === "home" && (
             <HomeView
               health={health}
@@ -352,7 +352,7 @@ export default function HomePage() {
           {activeSection === "research" && (
             <div className="space-y-5">
               {/* Heading & Subtitle */}
-              <header className="space-y-1.5">
+              <header className="space-y-2.5 pb-2 pt-1">
                 <div className="flex items-center gap-3">
                   <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">
                     Research Assistant
@@ -456,8 +456,6 @@ export default function HomePage() {
                   <ExecutionWaterfall
                     agents={agents}
                     doneInfo={doneInfo}
-                    sources={sources}
-                    indexChunkCount={stats?.chunk_count ?? null}
                   />
                   <CriticScorecard scorecard={criticScore} />
                 </aside>

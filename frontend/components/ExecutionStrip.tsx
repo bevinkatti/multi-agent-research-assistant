@@ -2,9 +2,8 @@
 
 import {
   ArrowRight,
-  Check,
+  BookOpen,
   Clock,
-  FileSearch,
   Globe,
   Loader2,
   RefreshCw,
@@ -48,7 +47,7 @@ const STAGES: Array<{
   {
     key: "reader",
     label: "Reader",
-    Icon: FileSearch,
+    Icon: BookOpen,
     accentRing: "border-sky-400/35 bg-sky-500/10",
     accentText: "text-sky-300",
   },
@@ -124,10 +123,8 @@ export function ExecutionStrip({
                       ? `${accentRing} ${accentText}`
                       : isFailed
                       ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
-                      : isDone && key === "synthesizer"
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                       : isDone
-                      ? "border-white/[0.12] bg-[#1A1A20] text-[#E4E4E7]"
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                       : "border-white/[0.08] bg-[#1A1A20]/70 text-[#71717A]"
                   }`}
                 >
@@ -135,8 +132,6 @@ export function ExecutionStrip({
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : isFailed ? (
                     <X className="h-3.5 w-3.5" />
-                  ) : isDone && key === "synthesizer" ? (
-                    <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
                   ) : (
                     <Icon className="h-3.5 w-3.5" />
                   )}
@@ -153,12 +148,6 @@ export function ExecutionStrip({
                     >
                       {label}
                     </span>
-                    {isDone && key !== "synthesizer" && !readerMutedEmpty && (
-                      <Check
-                        className="h-3 w-3 text-emerald-400/90"
-                        strokeWidth={2.5}
-                      />
-                    )}
                   </div>
                   <p className="mt-0.5 font-mono text-[11px] text-[#71717A] tabular-nums">
                     {subtext}
