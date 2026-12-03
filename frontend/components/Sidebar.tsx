@@ -122,8 +122,8 @@ export function Sidebar({
                 onCloseMobile();
               }}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] transition-colors ${isActive
-                  ? "bg-white/[0.08] font-medium text-white"
-                  : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#F4F4F5]"
+                ? "bg-white/[0.08] font-medium text-white"
+                : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#F4F4F5]"
                 }`}
             >
               <span className="flex items-center gap-2.5">
@@ -181,8 +181,8 @@ export function Sidebar({
                   }}
                   title={item.query}
                   className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${selected
-                      ? "bg-white/[0.08] text-white"
-                      : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#F4F4F5]"
+                    ? "bg-white/[0.08] text-white"
+                    : "text-[#A1A1AA] hover:bg-white/[0.04] hover:text-[#F4F4F5]"
                     }`}
                 >
                   <FileText className="h-3.5 w-3.5 shrink-0 text-[#71717A]" />
