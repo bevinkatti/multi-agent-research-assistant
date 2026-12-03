@@ -5,9 +5,10 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Research Assistant · Multi-Agent Workbench",
+  applicationName: "RESEARCH ASSISTANT",
+  title: "Research Assistant · Multi-Agent AI Workspace",
   description:
-    "Enterprise multi-agent research workbench powered by LangGraph, Groq, ChromaDB RAG, Critic verification, and RAGAS evaluation.",
+    "A multi-agent research system that searches, analyzes, criticizes, and synthesizes answers using LangGraph, Groq, ChromaDB, and RAGAS.",
 };
 
 export default function RootLayout({
@@ -20,7 +21,7 @@ export default function RootLayout({
       lang="en"
       className={`${GeistSans.variable} ${GeistMono.variable} dark`}
     >
-      <body className="ambient-canvas min-h-screen bg-[#0B0E14] font-sans text-[#F1F5F9] antialiased selection:bg-indigo-500/30 selection:text-white">
+      <body className="openai-ambient min-h-screen bg-[#0B0B0F] font-sans text-[#F4F4F5] antialiased selection:bg-violet-500/30 selection:text-white">
         {children}
       </body>
     </html>

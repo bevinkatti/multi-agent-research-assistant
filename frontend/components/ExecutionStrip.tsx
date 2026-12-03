@@ -1,31 +1,25 @@
 "use client";
 
-import { Check, RefreshCw, Zap } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Clock,
+  FileSearch,
+  Globe,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  X,
+  Zap,
+} from "lucide-react";
 import {
   AgentName,
-  AgentRunStatus,
   DoneEvent,
   RetryEvent,
   SourcesEvent,
 } from "@/lib/api";
-
-export interface AgentRowState {
-  status: AgentRunStatus;
-  latency_ms: number | null;
-}
-
-export function formatDuration(
-  ms: number | null | undefined,
-  preferOneDecimal = false
-): string {
-  if (ms === null || ms === undefined) return "";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const secs = ms / 1000;
-  if (preferOneDecimal || secs >= 10) {
-    return `${secs.toFixed(1)}s`;
-  }
-  return `${secs.toFixed(2)}s`;
-}
+import { AgentRowState, formatDuration } from "@/lib/researchTypes";
 
 interface ExecutionStripProps {
   agents: Record<AgentName, AgentRowState>;
@@ -33,37 +27,44 @@ interface ExecutionStripProps {
   doneInfo: DoneEvent | null;
   sources: SourcesEvent | null;
   indexChunkCount: number | null;
+  liveElapsedMs: number | null;
+  isResearching: boolean;
 }
 
 const STAGES: Array<{
   key: AgentName;
   label: string;
-  dotColor: string;
-  checkColor: string;
+  Icon: typeof Globe;
+  accentRing: string;
+  accentText: string;
 }> = [
   {
     key: "search",
     label: "Search",
-    dotColor: "bg-[#38BDF8]",
-    checkColor: "text-[#38BDF8]",
+    Icon: Globe,
+    accentRing: "border-violet-400/35 bg-violet-500/10",
+    accentText: "text-violet-300",
   },
   {
     key: "reader",
     label: "Reader",
-    dotColor: "bg-[#A78BFA]",
-    checkColor: "text-[#A78BFA]",
+    Icon: FileSearch,
+    accentRing: "border-sky-400/35 bg-sky-500/10",
+    accentText: "text-sky-300",
   },
   {
     key: "critic",
     label: "Critic",
-    dotColor: "bg-[#F59E0B]",
-    checkColor: "text-[#F59E0B]",
+    Icon: ShieldCheck,
+    accentRing: "border-amber-400/35 bg-amber-500/10",
+    accentText: "text-amber-300",
   },
   {
     key: "synthesizer",
     label: "Synthesize",
-    dotColor: "bg-[#10B981]",
-    checkColor: "text-[#10B981]",
+    Icon: Sparkles,
+    accentRing: "border-emerald-400/35 bg-emerald-500/10",
+    accentText: "text-emerald-300",
   },
 ];
 
@@ -73,103 +74,124 @@ export function ExecutionStrip({
   doneInfo,
   sources,
   indexChunkCount,
+  liveElapsedMs,
+  isResearching,
 }: ExecutionStripProps) {
   const isReaderEmpty =
     agents.reader.status === "done" &&
     (sources ? sources.documents.length === 0 : indexChunkCount === 0);
 
+  const totalLabel = doneInfo
+    ? formatDuration(doneInfo.total_latency_ms, true)
+    : isResearching && liveElapsedMs !== null
+    ? formatDuration(liveElapsedMs, true)
+    : "—";
+
   return (
-    <div className="panel-surface flex min-h-[42px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl px-4 py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        {STAGES.map(({ key, label, dotColor, checkColor }, idx) => {
+    <div className="panel-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 sm:gap-x-5">
+        {STAGES.map(({ key, label, Icon, accentRing, accentText }, idx) => {
           const state = agents[key];
           const isRunning = state.status === "running";
           const isDone = state.status === "done";
           const isFailed = state.status === "failed";
           const readerMutedEmpty = key === "reader" && isReaderEmpty;
 
+          const subtext =
+            state.status === "running"
+              ? "Running"
+              : isFailed
+              ? "Failed"
+              : readerMutedEmpty
+              ? `${formatDuration(state.latency_ms)} · 0 chunks`
+              : state.latency_ms !== null
+              ? formatDuration(state.latency_ms)
+              : "Idle";
+
           return (
-            <div key={key} className="flex items-center gap-3">
+            <div key={key} className="flex items-center gap-3 sm:gap-4">
               {idx > 0 && (
-                <span
-                  className="text-xs text-slate-700"
+                <ArrowRight
+                  className="hidden h-3.5 w-3.5 text-[#52525B] sm:block"
                   aria-hidden="true"
-                >
-                  ·
-                </span>
+                />
               )}
-              <div className="flex items-center gap-1.5 font-mono text-xs">
-                {isRunning ? (
-                  <span
-                    className={`h-2 w-2 animate-pulse rounded-full ${dotColor}`}
-                  />
-                ) : isFailed ? (
-                  <span className="h-2 w-2 rounded-full bg-rose-400" />
-                ) : readerMutedEmpty ? (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#64748B]" />
-                ) : isDone ? (
-                  <Check
-                    className={`h-3.5 w-3.5 ${checkColor}`}
-                    strokeWidth={2.25}
-                  />
-                ) : (
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-700" />
-                )}
 
-                <span
-                  className={
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors ${
                     isRunning
-                      ? "font-medium text-[#F1F5F9]"
+                      ? `${accentRing} ${accentText}`
                       : isFailed
-                      ? "text-rose-300"
-                      : readerMutedEmpty
-                      ? "text-[#64748B]"
+                      ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
+                      : isDone && key === "synthesizer"
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
                       : isDone
-                      ? "text-[#CBD5E1]"
-                      : "text-[#64748B]"
-                  }
+                      ? "border-white/[0.12] bg-[#1A1A20] text-[#E4E4E7]"
+                      : "border-white/[0.08] bg-[#1A1A20]/70 text-[#71717A]"
+                  }`}
                 >
-                  {label}
-                </span>
+                  {isRunning ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : isFailed ? (
+                    <X className="h-3.5 w-3.5" />
+                  ) : isDone && key === "synthesizer" ? (
+                    <Check className="h-3.5 w-3.5" strokeWidth={2.4} />
+                  ) : (
+                    <Icon className="h-3.5 w-3.5" />
+                  )}
+                </div>
 
-                {readerMutedEmpty ? (
-                  <span className="text-[11px] text-[#64748B] tabular-nums">
-                    0 chunks
-                  </span>
-                ) : (
-                  state.latency_ms !== null && (
-                    <span className="text-[11px] text-[#64748B] tabular-nums">
-                      {formatDuration(state.latency_ms)}
+                <div className="leading-tight">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`text-xs font-medium ${
+                        state.status === "idle"
+                          ? "text-[#A1A1AA]"
+                          : "text-[#F4F4F5]"
+                      }`}
+                    >
+                      {label}
                     </span>
-                  )
-                )}
+                    {isDone && key !== "synthesizer" && !readerMutedEmpty && (
+                      <Check
+                        className="h-3 w-3 text-emerald-400/90"
+                        strokeWidth={2.5}
+                      />
+                    )}
+                  </div>
+                  <p className="mt-0.5 font-mono text-[11px] text-[#71717A] tabular-nums">
+                    {subtext}
+                  </p>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+      {/* Total Pill + Retry / Cached Indicators */}
+      <div className="flex flex-wrap items-center gap-2">
         {retryInfo && (
           <span
             title={retryInfo.reason}
-            className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[#F59E0B]"
+            className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-mono text-[11px] text-amber-300 tabular-nums"
           >
             <RefreshCw className="h-3 w-3" />
             Retry {retryInfo.attempt}/2
           </span>
         )}
         {doneInfo?.cached && (
-          <span className="inline-flex items-center gap-1 rounded-md border border-indigo-400/25 bg-indigo-500/10 px-2 py-0.5 text-indigo-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-1 font-mono text-[11px] text-sky-300">
             <Zap className="h-3 w-3" />
             Cached
           </span>
         )}
-        {doneInfo && (
-          <span className="text-[#94A3B8]">
-            {formatDuration(doneInfo.total_latency_ms, true)} total
-          </span>
-        )}
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#1A1A20] px-3 py-1 font-mono text-xs text-[#E4E4E7] tabular-nums">
+          <Clock className="h-3.5 w-3.5 text-[#A1A1AA]" />
+          <span className="text-[#A1A1AA]">Total</span>
+          <span className="font-medium text-white">{totalLabel}</span>
+        </div>
       </div>
     </div>
   );
