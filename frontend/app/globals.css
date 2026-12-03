@@ -8,55 +8,117 @@
 
 html,
 body {
-  background-color: #0B0E14;
-  color: #F1F5F9;
+  background-color: #0A0A0C;
+  color: #F4F4F5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Subtle top-centre radial ambient glow */
-.ambient-canvas {
-  background-color: #0B0E14;
-  background-image: radial-gradient(
-    ellipse 80% 45% at 50% -10%,
-    rgba(99, 102, 241, 0.08),
-    transparent 70%
-  );
+/* Organic atmospheric watercolor glow using only #0A0A0C, #141B34, #3B5288, #422F21, #714C30 */
+body.openai-ambient,
+.openai-ambient {
+  background-color: #0A0A0C;
+  background-image:
+    radial-gradient(
+      ellipse 31% 44% at 96% 41%,
+      rgba(77, 141, 255, 0.2) 0%,
+      rgba(77, 141, 255, 0.11) 29%,
+      rgba(77, 141, 255, 0.035) 58%,
+      rgba(77, 141, 255, 0) 88%
+    ),
+    radial-gradient(
+      ellipse 25% 37% at 96% 96%,
+      rgba(255, 154, 74, 0.2) 0%,
+      rgba(255, 154, 74, 0.105) 31%,
+      rgba(255, 154, 74, 0.03) 63%,
+      rgba(255, 154, 74, 0) 90%
+    ),
+    radial-gradient(
+      ellipse 57% 71% at 83% 87%,
+      rgba(113, 76, 48, 0.63) 0%,
+      rgba(113, 76, 48, 0.43) 30%,
+      rgba(66, 47, 33, 0.23) 58%,
+      rgba(66, 47, 33, 0.065) 82%,
+      rgba(66, 47, 33, 0) 98%
+    ),
+    radial-gradient(
+      ellipse 61% 70% at 73% 64%,
+      rgba(66, 47, 33, 0.37) 0%,
+      rgba(66, 47, 33, 0.24) 35%,
+      rgba(66, 47, 33, 0.085) 68%,
+      rgba(66, 47, 33, 0) 96%
+    ),
+    radial-gradient(
+      ellipse 48% 64% at 91% 60%,
+      rgba(113, 76, 48, 0.2) 0%,
+      rgba(113, 76, 48, 0.12) 34%,
+      rgba(66, 47, 33, 0.045) 67%,
+      rgba(66, 47, 33, 0) 96%
+    ),
+    radial-gradient(
+      ellipse 67% 83% at 101% 40%,
+      rgba(59, 82, 136, 0.7) 0%,
+      rgba(59, 82, 136, 0.48) 30%,
+      rgba(20, 27, 52, 0.27) 59%,
+      rgba(20, 27, 52, 0.075) 82%,
+      rgba(20, 27, 52, 0) 98%
+    ),
+    radial-gradient(
+      ellipse 59% 67% at 79% 24%,
+      rgba(20, 27, 52, 0.81) 0%,
+      rgba(20, 27, 52, 0.5) 36%,
+      rgba(20, 27, 52, 0.19) 68%,
+      rgba(20, 27, 52, 0) 98%
+    ),
+    radial-gradient(
+      ellipse 50% 65% at 70% 50%,
+      rgba(59, 82, 136, 0.24) 0%,
+      rgba(59, 82, 136, 0.14) 38%,
+      rgba(20, 27, 52, 0.055) 72%,
+      rgba(20, 27, 52, 0) 98%
+    );
   background-repeat: no-repeat;
+  background-attachment: fixed;
+  background-size: 100% 100%;
 }
 
-/* Crisp elevated Midnight Slate surface */
+/* Refined charcoal panel surface */
 .panel-surface {
-  background-color: #111622;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background-color: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.panel-elevated {
+  background-color: #1A1A20;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Thin slate scrollbar */
+/* Subtle dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0B0E14;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.18);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.32);
+  background: rgba(255, 255, 255, 0.24);
 }
 
-/* Enterprise Markdown & KaTeX prose */
+/* Editorial Markdown & KaTeX prose */
 .markdown-body {
-  color: #E2E8F0;
+  color: #E4E4E7;
   font-size: 15px;
   line-height: 1.75;
 }
@@ -65,9 +127,9 @@ body {
 .markdown-body h2,
 .markdown-body h3,
 .markdown-body h4 {
-  color: #F1F5F9;
+  color: #FAFAFA;
   font-weight: 600;
-  margin-top: 1.45em;
+  margin-top: 1.4em;
   margin-bottom: 0.55em;
   letter-spacing: -0.02em;
 }
@@ -78,13 +140,13 @@ body {
   margin-top: 0;
 }
 
-.markdown-body h1 { font-size: 1.25rem; }
-.markdown-body h2 { font-size: 1.12rem; }
+.markdown-body h1 { font-size: 1.3rem; }
+.markdown-body h2 { font-size: 1.15rem; }
 .markdown-body h3 { font-size: 1rem; }
 
 .markdown-body p {
-  margin-bottom: 0.9em;
-  color: #E2E8F0;
+  margin-bottom: 0.95em;
+  color: #D4D4D8;
 }
 
 .markdown-body p:last-child {
@@ -92,14 +154,14 @@ body {
 }
 
 .markdown-body strong {
-  color: #F8FAFC;
+  color: #FAFAFA;
   font-weight: 600;
 }
 
 .markdown-body ul,
 .markdown-body ol {
   margin: 0.65em 0 1em 1.25em;
-  color: #CBD5E1;
+  color: #D4D4D8;
 }
 
 .markdown-body ul { list-style-type: disc; }
@@ -112,18 +174,18 @@ body {
 .markdown-body code {
   font-family: var(--font-geist-mono), monospace;
   font-size: 0.84em;
-  background: #161C2C;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  padding: 0.12em 0.38em;
+  background: #1A1A20;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.12em 0.4em;
   border-radius: 5px;
-  color: #E2E8F0;
+  color: #E4E4E7;
 }
 
 .markdown-body pre {
-  background: #0D111A;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 8px;
-  padding: 0.9rem 1rem;
+  background: #0E0E12;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 0.95rem 1.05rem;
   overflow-x: auto;
   margin: 1em 0;
 }
@@ -132,28 +194,28 @@ body {
   background: transparent;
   border: none;
   padding: 0;
-  color: #E2E8F0;
+  color: #E4E4E7;
 }
 
 .markdown-body a {
-  color: #A5B4FC;
+  color: #C4B5FD;
   text-decoration: underline;
-  text-decoration-color: rgba(129, 140, 248, 0.45);
+  text-decoration-color: rgba(167, 139, 250, 0.4);
   text-underline-offset: 3px;
   transition: color 0.15s ease, text-decoration-color 0.15s ease;
 }
 
 .markdown-body a:hover {
-  color: #C7D2FE;
-  text-decoration-color: rgba(199, 210, 254, 0.8);
+  color: #DDD6FE;
+  text-decoration-color: rgba(221, 214, 254, 0.8);
 }
 
 .markdown-body blockquote {
-  border-left: 2px solid #6366F1;
-  background: rgba(99, 102, 241, 0.05);
-  padding: 0.6rem 0.9rem;
-  border-radius: 0 6px 6px 0;
-  color: #94A3B8;
+  border-left: 2px solid rgba(167, 139, 250, 0.6);
+  background: rgba(167, 139, 250, 0.06);
+  padding: 0.65rem 0.95rem;
+  border-radius: 0 8px 8px 0;
+  color: #A1A1AA;
   margin: 1em 0;
 }
 
@@ -162,25 +224,25 @@ body {
   border-collapse: collapse;
   margin: 1.15em 0;
   font-size: 13.5px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
   overflow: hidden;
 }
 
 .markdown-body thead {
-  background: #161C2C;
+  background: #1A1A20;
 }
 
 .markdown-body th,
 .markdown-body td {
-  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   padding: 0.65rem 0.85rem;
   text-align: left;
   vertical-align: top;
 }
 
 .markdown-body th {
-  color: #94A3B8;
+  color: #A1A1AA;
   font-family: var(--font-geist-mono), monospace;
   font-size: 11px;
   font-weight: 500;
@@ -189,11 +251,11 @@ body {
 }
 
 .markdown-body td {
-  color: #E2E8F0;
+  color: #E4E4E7;
 }
 
 .markdown-body tbody tr:nth-child(even) {
-  background: rgba(22, 28, 44, 0.35);
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .markdown-body tbody tr:last-child td {
@@ -203,15 +265,15 @@ body {
 /* KaTeX math polish */
 .markdown-body .katex {
   font-size: 1.02em;
-  color: #F1F5F9;
+  color: #F4F4F5;
 }
 
 .markdown-body .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.65rem 0.85rem;
+  padding: 0.7rem 0.9rem;
   margin: 0.9em 0;
-  background: #0D111A;
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  border-radius: 8px;
+  background: #0E0E12;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
 }
